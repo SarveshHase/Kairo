@@ -1,0 +1,122 @@
+export type ThemeId = 'obsidian' | 'midnight' | 'matcha' | 'dawn' | 'amber';
+
+export type AppCategory = 'social' | 'video' | 'games' | 'messaging' | 'shopping' | 'other';
+
+export interface AppBlockRule {
+  id: string;
+  packageName: string;
+  displayName: string;
+  category: AppCategory;
+  dailyLimitMinutes: number; // 0 = unlimited unless blocked
+  usedMinutesToday: number;
+  isBlocked: boolean;
+  enableMindfulPause: boolean;
+}
+
+export interface ShortFormRules {
+  youtubeShorts: boolean;
+  instagramReels: boolean;
+  tiktok: boolean;
+  snapchatSpotlight: boolean;
+  redditFeed: boolean;
+  xFeed: boolean;
+}
+
+export interface YoutubeStudyMode {
+  enabled: boolean;
+  blockHomeFeed: boolean;
+  blockComments: boolean;
+  blockRecommendations: boolean;
+  blockShorts: boolean;
+  whitelistedChannels: string[];
+}
+
+export interface MindfulPauseConfig {
+  enabled: boolean;
+  durationSeconds: number;
+  breathingPrompt: boolean;
+  customMessage: string;
+  breakReminderIntervalMinutes: number;
+}
+
+export interface StrictModeConfig {
+  enabled: boolean;
+  preventUninstall: boolean;
+  blockDeviceSettings: boolean;
+  allowEmergencyBreak: boolean;
+  emergencyCooldownSeconds: number;
+  activeUntilTimestamp: number | null;
+}
+
+export type FocusMode = 'pomodoro' | 'countdown' | 'stopwatch';
+
+export interface FocusSessionRecord {
+  id: string;
+  mode: FocusMode;
+  tag: string;
+  startedAt: number;
+  endedAt: number;
+  durationSeconds: number;
+  completed: boolean;
+  strictMode: boolean;
+}
+
+export interface ScheduleRule {
+  id: string;
+  name: string;
+  days: number[]; // 0 = Sun, 1 = Mon ... 6 = Sat
+  startMinutes: number; // minutes from midnight (0..1439)
+  endMinutes: number; // minutes from midnight (0..1439)
+  enabled: boolean;
+  strictMode: boolean;
+  blockedAppIds: string[];
+}
+
+export interface SleepModeConfig {
+  enabled: boolean;
+  bedtimeMinutes: number; // e.g., 23 * 60 = 1380
+  wakeMinutes: number; // e.g., 7 * 60 = 420
+  autoAmberTheme: boolean;
+  strictLock: boolean;
+  windDownMinutes: number;
+  blockedAppIds: string[];
+}
+
+export type SoundTrackId = 'rain' | 'brownNoise' | 'whiteNoise' | 'forest' | 'binauralAlpha';
+
+export interface SoundTrackState {
+  id: SoundTrackId;
+  label: string;
+  subtitle: string;
+  enabled: boolean;
+  volume: number; // 0..1
+}
+
+export interface DailyUsagePoint {
+  date: string; // YYYY-MM-DD
+  screenMinutes: number;
+  focusMinutes: number;
+  pickups: number;
+  shortsBlocked: number;
+}
+
+export interface NativePermissionsStatus {
+  platform: 'android' | 'ios' | 'web';
+  accessibilityService: boolean;
+  usageStats: boolean;
+  overlayPermission: boolean;
+  deviceAdmin: boolean;
+  iosFamilyControls: boolean;
+}
+
+export interface NativeBlockerPayload {
+  blockedPackages: string[];
+  dailyLimits: Record<string, number>;
+  mindfulPausePackages: string[];
+  mindfulPause: MindfulPauseConfig;
+  shortForm: ShortFormRules;
+  youtubeStudyMode: YoutubeStudyMode;
+  strictMode: StrictModeConfig;
+  sleepModeActive: boolean;
+  activeScheduleNames: string[];
+}

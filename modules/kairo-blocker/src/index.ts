@@ -1,0 +1,130 @@
+import { Platform } from 'react-native';
+import type { NativeBlockerPayload, NativePermissionsStatus } from '@/types/kairo';
+
+export interface InstalledAppInfo {
+  packageName: string;
+  displayName: string;
+  category: 'social' | 'video' | 'games' | 'messaging' | 'shopping' | 'other';
+}
+
+export interface NativeDailyUsage {
+  totalScreenMinutes: number;
+  pickups: number;
+  shortsBlocked: number;
+  perAppMinutes: Record<string, number>;
+}
+
+interface KairoNativeModuleSpec {
+  getPermissionsStatus(): Promise<NativePermissionsStatus>;
+  requestUsageStatsPermission(): Promise<boolean>;
+  openAccessibilitySettings(): Promise<boolean>;
+  requestOverlayPermission(): Promise<boolean>;
+  requestDeviceAdminPermission(): Promise<boolean>;
+  requestIOSFamilyControlsAuth(): Promise<boolean>;
+  presentIOSAppPicker(): Promise<string[]>;
+  getInstalledApps(): Promise<InstalledAppInfo[]>;
+  getDailyUsageStats(dateIso: string): Promise<NativeDailyUsage>;
+  syncBlockingRules(payloadJson: string): Promise<boolean>;
+  startStrictSession(durationSeconds: number, preventUninstall: boolean): Promise<boolean>;
+  stopStrictSession(): Promise<boolean>;
+  isStrictSessionLocked(): Promise<boolean>;
+}
+
+function loadNativeModule(): KairoNativeModuleSpec | null {
+  if (Platform.OS === 'web') return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    return requireOptionalNativeModule('KairoBlocker') as KairoNativeModuleSpec | null;
+  } catch {
+    return null;
+  }
+}
+
+const nativeMod = loadNativeModule();
+
+export const isNativeBlockerLinked = nativeMod !== null;
+
+export const KairoBlocker = {
+  isNativeLinked(): boolean {
+    return nativeMod !== null;
+  },
+
+  async getPermissionsStatus(): Promise<NativePermissionsStatus> {
+    if (nativeMod) {
+      return nativeMod.getPermissionsStatus();
+    }
+    return {
+      platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web',
+      accessibilityService: false,
+      usageStats: false,
+      overlayPermission: false,
+      deviceAdmin: false,
+      iosFamilyControls: false,
+    };
+  },
+
+  async requestUsageStatsPermission(): Promise<boolean> {
+    if (nativeMod) return nativeMod.requestUsageStatsPermission();
+    return false;
+  },
+
+  async openAccessibilitySettings(): Promise<boolean> {
+    if (nativeMod) return nativeMod.openAccessibilitySettings();
+    return false;
+  },
+
+  async requestOverlayPermission(): Promise<boolean> {
+    if (nativeMod) return nativeMod.requestOverlayPermission();
+    return false;
+  },
+
+  async requestDeviceAdminPermission(): Promise<boolean> {
+    if (nativeMod) return nativeMod.requestDeviceAdminPermission();
+    return false;
+  },
+
+  async requestIOSFamilyControlsAuth(): Promise<boolean> {
+    if (nativeMod) return nativeMod.requestIOSFamilyControlsAuth();
+    return false;
+  },
+
+  async presentIOSAppPicker(): Promise<string[]> {
+    if (nativeMod) return nativeMod.presentIOSAppPicker();
+    return [];
+  },
+
+  async getInstalledApps(): Promise<InstalledAppInfo[]> {
+    if (nativeMod) return nativeMod.getInstalledApps();
+    return [];
+  },
+
+  async getDailyUsageStats(dateIso: string): Promise<NativeDailyUsage | null> {
+    if (nativeMod) return nativeMod.getDailyUsageStats(dateIso);
+    return null;
+  },
+
+  async syncBlockingRules(payload: NativeBlockerPayload): Promise<boolean> {
+    if (nativeMod) {
+      return nativeMod.syncBlockingRules(JSON.stringify(payload));
+    }
+    return false;
+  },
+
+  async startStrictSession(durationSeconds: number, preventUninstall: boolean): Promise<boolean> {
+    if (nativeMod) {
+      return nativeMod.startStrictSession(durationSeconds, preventUninstall);
+    }
+    return false;
+  },
+
+  async stopStrictSession(): Promise<boolean> {
+    if (nativeMod) return nativeMod.stopStrictSession();
+    return false;
+  },
+
+  async isStrictSessionLocked(): Promise<boolean> {
+    if (nativeMod) return nativeMod.isStrictSessionLocked();
+    return false;
+  },
+};

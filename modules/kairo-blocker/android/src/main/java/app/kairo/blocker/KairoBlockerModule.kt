@@ -1,0 +1,213 @@
+package app.kairo.blocker
+
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.app.usage.UsageStatsManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.Calendar
+
+class KairoBlockerModule : Module() {
+  private val ctx: Context
+    get() = appContext.reactContext ?: throw IllegalStateException("React context unavailable")
+
+  override fun definition() = ModuleDefinition {
+    Name("KairoBlocker")
+
+    AsyncFunction("getPermissionsStatus") {
+      mapOf(
+        "platform" to "android",
+        "accessibilityService" to isAccessibilityEnabled(ctx),
+        "usageStats" to hasUsageStatsPermission(ctx),
+        "overlayPermission" to Settings.canDrawOverlays(ctx),
+        "deviceAdmin" to isDeviceAdminActive(ctx),
+        "iosFamilyControls" to false
+      )
+    }
+
+    AsyncFunction("requestUsageStatsPermission") {
+      val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      ctx.startActivity(intent)
+      true
+    }
+
+    AsyncFunction("openAccessibilitySettings") {
+      val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      ctx.startActivity(intent)
+      true
+    }
+
+    AsyncFunction("requestOverlayPermission") {
+      val intent = Intent(
+        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:${ctx.packageName}")
+      ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      ctx.startActivity(intent)
+      true
+    }
+
+    AsyncFunction("requestDeviceAdminPermission") {
+      val component = ComponentName(ctx, KairoDeviceAdminReceiver::class.java)
+      val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
+        putExtra(
+          DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+          "Enables Kairo Strict Mode to prevent impulsive uninstallation during focus locks."
+        )
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      ctx.startActivity(intent)
+      true
+    }
+
+    AsyncFunction("requestIOSFamilyControlsAuth") { false }
+    AsyncFunction("presentIOSAppPicker") { emptyList<String>() }
+
+    AsyncFunction("getInstalledApps") {
+      val pm = ctx.packageManager
+      val launchIntent = Intent(Intent.ACTION_MAIN, null).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+      }
+      val resolved = pm.queryIntentActivities(launchIntent, 0)
+      resolved
+        .filter { it.activityInfo.packageName != ctx.packageName }
+        .map { info ->
+          val appInfo = info.activityInfo.applicationInfo
+          mapOf(
+            "packageName" to info.activityInfo.packageName,
+            "displayName" to pm.getApplicationLabel(appInfo).toString(),
+            "category" to classifyCategory(appInfo)
+          )
+        }
+        .distinctBy { it["packageName"] }
+        .sortedBy { it["displayName"] as String }
+    }
+
+    AsyncFunction("getDailyUsageStats") { _: String ->
+      queryTodayUsage(ctx)
+    }
+
+    AsyncFunction("syncBlockingRules") { payloadJson: String ->
+      KairoRulesStore.saveRulesJson(ctx, payloadJson)
+      true
+    }
+
+    AsyncFunction("startStrictSession") { durationSeconds: Int, _: Boolean ->
+      val untilMs = System.currentTimeMillis() + (durationSeconds.toLong() * 1000L)
+      KairoRulesStore.setStrictUntil(ctx, untilMs)
+      true
+    }
+
+    AsyncFunction("stopStrictSession") {
+      if (System.currentTimeMillis() >= KairoRulesStore.getStrictUntil(ctx)) {
+        KairoRulesStore.setStrictUntil(ctx, 0L)
+        true
+      } else {
+        // Strict lock still active; refuse premature clear
+        false
+      }
+    }
+
+    AsyncFunction("isStrictSessionLocked") {
+      System.currentTimeMillis() < KairoRulesStore.getStrictUntil(ctx)
+    }
+  }
+
+  private fun isAccessibilityEnabled(context: Context): Boolean {
+    val enabledServices = Settings.Secure.getString(
+      context.contentResolver,
+      Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+    val expected = "${context.packageName}/${KairoAccessibilityService::class.java.name}"
+    return enabledServices.contains(expected, ignoreCase = true) ||
+      enabledServices.contains("KairoAccessibilityService", ignoreCase = true)
+  }
+
+  private fun hasUsageStatsPermission(context: Context): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      appOps.unsafeCheckOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS,
+        Process.myUid(),
+        context.packageName
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      appOps.checkOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS,
+        Process.myUid(),
+        context.packageName
+      )
+    }
+    return mode == AppOpsManager.MODE_ALLOWED
+  }
+
+  private fun isDeviceAdminActive(context: Context): Boolean {
+    val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    return dpm.isAdminActive(ComponentName(context, KairoDeviceAdminReceiver::class.java))
+  }
+
+  private fun classifyCategory(appInfo: ApplicationInfo): String {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      return when (appInfo.category) {
+        ApplicationInfo.CATEGORY_SOCIAL -> "social"
+        ApplicationInfo.CATEGORY_VIDEO -> "video"
+        ApplicationInfo.CATEGORY_GAME -> "games"
+        else -> "other"
+      }
+    }
+    return "other"
+  }
+
+  private fun queryTodayUsage(context: Context): Map<String, Any> {
+    if (!hasUsageStatsPermission(context)) {
+      return mapOf(
+        "totalScreenMinutes" to 0,
+        "pickups" to 0,
+        "shortsBlocked" to KairoRulesStore.getShortsBlockedCount(context),
+        "perAppMinutes" to emptyMap<String, Int>()
+      )
+    }
+
+    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    val cal = Calendar.getInstance().apply {
+      set(Calendar.HOUR_OF_DAY, 0)
+      set(Calendar.MINUTE, 0)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+    }
+    val start = cal.timeInMillis
+    val end = System.currentTimeMillis()
+    val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end) ?: emptyList()
+
+    val perApp = mutableMapOf<String, Int>()
+    var totalMs = 0L
+    for (stat in stats) {
+      if (stat.totalTimeInForeground > 0) {
+        totalMs += stat.totalTimeInForeground
+        perApp[stat.packageName] = (stat.totalTimeInForeground / 60000L).toInt()
+      }
+    }
+
+    return mapOf(
+      "totalScreenMinutes" to (totalMs / 60000L).toInt(),
+      "pickups" to stats.size,
+      "shortsBlocked" to KairoRulesStore.getShortsBlockedCount(context),
+      "perAppMinutes" to perApp
+    )
+  }
+}

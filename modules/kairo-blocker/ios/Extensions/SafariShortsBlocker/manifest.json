@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Kairo Shorts & Reels Blocker (iOS Safari)",
+  "version": "1.0.0",
+  "description": "Blocks YouTube Shorts, YouTube comments/home recommendations (Study Mode), and Instagram Reels in mobile Safari.",
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://m.youtube.com/*",
+        "*://*.instagram.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

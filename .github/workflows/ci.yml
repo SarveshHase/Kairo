@@ -1,0 +1,24 @@
+name: Kairo CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: TypeScript check
+        run: bun run typecheck
+      - name: Run unit tests
+        run: bun test
+      - name: Lint
+        run: bun run lint
+      - name: Verify web export bundle
+        run: bunx expo export --platform web
