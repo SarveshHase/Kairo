@@ -53,8 +53,9 @@ class KairoAccessibilityService : AccessibilityService() {
 
     if (pkg == "com.google.android.youtube" && (rules.blockYoutubeShorts || rules.youtubeStudyModeEnabled)) {
       if (isYoutubeShortsActive(root)) {
-        KairoRulesStore.incrementShortsBlocked(this)
-        performBackDebounced(now)
+        if (performBackDebounced(now)) {
+          KairoRulesStore.incrementShortsBlocked(this)
+        }
         return
       }
       if (rules.youtubeStudyModeEnabled && rules.youtubeBlockComments && isYoutubeCommentsOpen(root)) {
@@ -65,23 +66,26 @@ class KairoAccessibilityService : AccessibilityService() {
 
     if (pkg == "com.instagram.android" && rules.blockInstagramReels) {
       if (isInstagramReelsActive(root)) {
-        KairoRulesStore.incrementShortsBlocked(this)
-        performBackDebounced(now)
+        if (exitInstagramReelsDebounced(root, now)) {
+          KairoRulesStore.incrementShortsBlocked(this)
+        }
         return
       }
     }
 
     if (pkg == "com.snapchat.android" && rules.blockSnapchatSpotlight) {
       if (hasViewIdContaining(root, "spotlight")) {
-        KairoRulesStore.incrementShortsBlocked(this)
-        performBackDebounced(now)
+        if (performBackDebounced(now)) {
+          KairoRulesStore.incrementShortsBlocked(this)
+        }
         return
       }
     }
 
     if (pkg == "com.zhiliaoapp.musically" && rules.blockTiktok) {
-      KairoRulesStore.incrementShortsBlocked(this)
-      redirectHomeDebounced(now)
+      if (redirectHomeDebounced(now)) {
+        KairoRulesStore.incrementShortsBlocked(this)
+      }
       return
     }
 
@@ -121,14 +125,74 @@ class KairoAccessibilityService : AccessibilityService() {
   }
 
   private fun isInstagramReelsActive(root: AccessibilityNodeInfo): Boolean {
+    // Only target Instagram Clips/Reels player views (do NOT include legacy Stories `reel_viewer_root`).
     val reelIds = listOf(
       "com.instagram.android:id/clips_viewer_view_pager",
       "com.instagram.android:id/clips_video_container",
-      "com.instagram.android:id/reel_viewer_root"
+      "com.instagram.android:id/clips_swipe_refresh_container"
     )
     return reelIds.any { id ->
       root.findAccessibilityNodeInfosByViewId(id)?.isNotEmpty() == true
     }
+  }
+
+  /**
+   * Switches Instagram cleanly to the Home tab instead of blindly pressing Back
+   * (pressing Back on the Reels bottom tab exits Instagram to the launcher).
+   * Falls back to a single debounced Back only when the bottom tab bar is absent
+   * (e.g. a full-screen Reel opened from DMs or Explore).
+   */
+  private fun exitInstagramReelsDebounced(root: AccessibilityNodeInfo, now: Long): Boolean {
+    if (now - lastRedirectMs < 1200L) return false
+
+    val homeTab = findInstagramHomeTab(root)
+    if (homeTab != null && clickNodeOrClickableParent(homeTab)) {
+      lastRedirectMs = now
+      return true
+    }
+
+    // No bottom tab bar on screen (e.g. opened from DM/Explore): single Back returns to previous screen
+    lastRedirectMs = now
+    performGlobalAction(GLOBAL_ACTION_BACK)
+    return true
+  }
+
+  private fun findInstagramHomeTab(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    val byId = root.findAccessibilityNodeInfosByViewId("com.instagram.android:id/feed_tab")
+    if (!byId.isNullOrEmpty()) {
+      return byId.firstOrNull { it.isVisibleToUser } ?: byId.first()
+    }
+    return findNodeByContentDescription(root, setOf("home", "home tab"))
+  }
+
+  private fun findNodeByContentDescription(
+    node: AccessibilityNodeInfo,
+    targets: Set<String>,
+    depth: Int = 0
+  ): AccessibilityNodeInfo? {
+    if (depth > 10) return null
+    val desc = node.contentDescription?.toString()?.trim()?.lowercase()
+    if (desc != null && desc in targets && node.isVisibleToUser) {
+      return node
+    }
+    for (i in 0 until node.childCount) {
+      val child = node.getChild(i) ?: continue
+      val match = findNodeByContentDescription(child, targets, depth + 1)
+      if (match != null) return match
+    }
+    return null
+  }
+
+  private fun clickNodeOrClickableParent(node: AccessibilityNodeInfo): Boolean {
+    var current: AccessibilityNodeInfo? = node
+    for (i in 0..3) {
+      if (current == null) return false
+      if (current.isClickable) {
+        return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+      }
+      current = current.parent
+    }
+    return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
   }
 
   private fun containsSensitiveKairoSettings(root: AccessibilityNodeInfo): Boolean {
@@ -147,16 +211,18 @@ class KairoAccessibilityService : AccessibilityService() {
     return false
   }
 
-  private fun performBackDebounced(now: Long) {
-    if (now - lastRedirectMs < 650L) return
+  private fun performBackDebounced(now: Long, cooldownMs: Long = 800L): Boolean {
+    if (now - lastRedirectMs < cooldownMs) return false
     lastRedirectMs = now
     performGlobalAction(GLOBAL_ACTION_BACK)
+    return true
   }
 
-  private fun redirectHomeDebounced(now: Long) {
-    if (now - lastRedirectMs < 650L) return
+  private fun redirectHomeDebounced(now: Long, cooldownMs: Long = 800L): Boolean {
+    if (now - lastRedirectMs < cooldownMs) return false
     lastRedirectMs = now
     performGlobalAction(GLOBAL_ACTION_HOME)
+    return true
   }
 
   private fun showOverlay(targetPackage: String, isHardBlock: Boolean, rules: KairoNativeRules) {
