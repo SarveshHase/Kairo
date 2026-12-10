@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { KairoBlocker } from '@kairo/blocker';
+import { KairoBlocker, type InstalledAppInfo } from '@kairo/blocker';
 import { buildNativeBlockerPayload, toDateKey } from '@/services/rulesEngine';
 import { kairoStorage } from '@/services/storage';
 import type {
   AppBlockRule,
+  AppCategory,
   DailyUsagePoint,
   FocusMode,
   FocusSessionRecord,
@@ -19,25 +20,19 @@ import type {
   YoutubeStudyMode,
 } from '@/types/kairo';
 
-const STORAGE_KEY = 'kairo_state_v1';
+const STORAGE_KEY = 'kairo_state_v2';
 
 function buildSeedHistory(): DailyUsagePoint[] {
   const points: DailyUsagePoint[] = [];
-  const sampleScreen = [195, 168, 142, 155, 128, 114, 92];
-  const sampleFocus = [45, 75, 90, 60, 110, 125, 85];
-  const samplePickups = [68, 54, 49, 51, 41, 36, 28];
-  const sampleShorts = [14, 19, 23, 16, 27, 31, 18];
-
   for (let i = 6; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    const idx = 6 - i;
     points.push({
       date: toDateKey(d),
-      screenMinutes: sampleScreen[idx],
-      focusMinutes: sampleFocus[idx],
-      pickups: samplePickups[idx],
-      shortsBlocked: sampleShorts[idx],
+      screenMinutes: 0,
+      focusMinutes: 0,
+      pickups: 0,
+      shortsBlocked: 0,
     });
   }
   return points;
@@ -49,58 +44,58 @@ export const DEFAULT_APPS: AppBlockRule[] = [
     packageName: 'com.instagram.android',
     displayName: 'Instagram',
     category: 'social',
-    dailyLimitMinutes: 30,
-    usedMinutesToday: 24,
+    dailyLimitMinutes: 0,
+    usedMinutesToday: 0,
     isBlocked: false,
-    enableMindfulPause: true,
+    enableMindfulPause: false,
   },
   {
     id: 'app-youtube',
     packageName: 'com.google.android.youtube',
     displayName: 'YouTube',
     category: 'video',
-    dailyLimitMinutes: 45,
-    usedMinutesToday: 31,
+    dailyLimitMinutes: 0,
+    usedMinutesToday: 0,
     isBlocked: false,
-    enableMindfulPause: true,
+    enableMindfulPause: false,
   },
   {
     id: 'app-tiktok',
     packageName: 'com.zhiliaoapp.musically',
     displayName: 'TikTok',
     category: 'video',
-    dailyLimitMinutes: 15,
-    usedMinutesToday: 15,
-    isBlocked: true,
-    enableMindfulPause: true,
+    dailyLimitMinutes: 0,
+    usedMinutesToday: 0,
+    isBlocked: false,
+    enableMindfulPause: false,
   },
   {
     id: 'app-x',
     packageName: 'com.twitter.android',
     displayName: 'X (Twitter)',
     category: 'social',
-    dailyLimitMinutes: 20,
-    usedMinutesToday: 12,
+    dailyLimitMinutes: 0,
+    usedMinutesToday: 0,
     isBlocked: false,
-    enableMindfulPause: true,
+    enableMindfulPause: false,
   },
   {
     id: 'app-reddit',
     packageName: 'com.reddit.frontpage',
     displayName: 'Reddit',
     category: 'social',
-    dailyLimitMinutes: 25,
-    usedMinutesToday: 10,
+    dailyLimitMinutes: 0,
+    usedMinutesToday: 0,
     isBlocked: false,
-    enableMindfulPause: true,
+    enableMindfulPause: false,
   },
   {
     id: 'app-snapchat',
     packageName: 'com.snapchat.android',
     displayName: 'Snapchat',
     category: 'messaging',
-    dailyLimitMinutes: 20,
-    usedMinutesToday: 8,
+    dailyLimitMinutes: 0,
+    usedMinutesToday: 0,
     isBlocked: false,
     enableMindfulPause: false,
   },
@@ -113,8 +108,8 @@ export const DEFAULT_SCHEDULES: ScheduleRule[] = [
     days: [1, 2, 3, 4, 5],
     startMinutes: 8 * 60 + 30,
     endMinutes: 12 * 60,
-    enabled: true,
-    strictMode: true,
+    enabled: false,
+    strictMode: false,
     blockedAppIds: ['app-instagram', 'app-tiktok', 'app-x', 'app-reddit'],
   },
   {
@@ -200,11 +195,15 @@ interface KairoStore extends PersistedSlice {
   isFocusSessionRunning: boolean;
   activeFocusMode: FocusMode;
   permissions: NativePermissionsStatus;
+  installedApps: InstalledAppInfo[];
 
   // Hydration & native sync
   hydrate: () => Promise<void>;
   refreshPermissions: () => Promise<void>;
+  syncNativeUsageStats: () => Promise<void>;
+  loadInstalledApps: () => Promise<InstalledAppInfo[]>;
   syncToNative: () => Promise<void>;
+  emergencyUnblockAll: () => Promise<void>;
 
   // Theme & preferences
   setTheme: (id: ThemeId) => void;
@@ -214,7 +213,12 @@ interface KairoStore extends PersistedSlice {
   toggleAppBlocked: (appId: string) => void;
   toggleAppMindfulPause: (appId: string) => void;
   setAppDailyLimit: (appId: string, minutes: number) => void;
-  addCustomApp: (displayName: string, packageName: string, dailyLimitMinutes: number) => void;
+  addCustomApp: (
+    displayName: string,
+    packageName: string,
+    dailyLimitMinutes: number,
+    category?: AppCategory
+  ) => void;
   removeApp: (appId: string) => void;
 
   // Short-form & YouTube Study Mode
@@ -231,9 +235,11 @@ interface KairoStore extends PersistedSlice {
 
   // Schedules & Sleep Mode
   toggleSchedule: (id: string) => void;
+  toggleScheduleApp: (scheduleId: string, appId: string) => void;
   addSchedule: (schedule: Omit<ScheduleRule, 'id'>) => void;
   deleteSchedule: (id: string) => void;
   updateSleepMode: (patch: Partial<SleepModeConfig>) => void;
+  toggleSleepModeApp: (appId: string) => void;
 
   // Focus timer & sessions
   setFocusRunning: (running: boolean, mode?: FocusMode) => void;
@@ -263,7 +269,7 @@ const initialPersistedState = (): PersistedSlice => ({
   shortForm: {
     youtubeShorts: true,
     instagramReels: true,
-    tiktok: true,
+    tiktok: false,
     snapchatSpotlight: false,
     redditFeed: false,
     xFeed: false,
@@ -293,36 +299,15 @@ const initialPersistedState = (): PersistedSlice => ({
   },
   schedules: DEFAULT_SCHEDULES,
   sleepMode: {
-    enabled: true,
-    bedtimeMinutes: 23 * 60, // 11:00 PM
-    wakeMinutes: 7 * 60, // 7:00 AM
+    enabled: false,
+    bedtimeMinutes: 23 * 60,
+    wakeMinutes: 7 * 60,
     autoAmberTheme: true,
-    strictLock: true,
+    strictLock: false,
     windDownMinutes: 30,
     blockedAppIds: ['app-instagram', 'app-youtube', 'app-tiktok', 'app-x', 'app-reddit'],
   },
-  sessions: [
-    {
-      id: 'sess-seed-1',
-      mode: 'pomodoro',
-      tag: 'Deep Work',
-      startedAt: Date.now() - 4 * 3600 * 1000,
-      endedAt: Date.now() - 3.5 * 3600 * 1000,
-      durationSeconds: 1500,
-      completed: true,
-      strictMode: true,
-    },
-    {
-      id: 'sess-seed-2',
-      mode: 'countdown',
-      tag: 'Study',
-      startedAt: Date.now() - 2 * 3600 * 1000,
-      endedAt: Date.now() - 1 * 3600 * 1000,
-      durationSeconds: 3600,
-      completed: true,
-      strictMode: false,
-    },
-  ],
+  sessions: [],
   dailyHistory: buildSeedHistory(),
   sounds: DEFAULT_SOUNDS,
   pomodoroWorkMinutes: 25,
@@ -354,13 +339,15 @@ function pickPersisted(state: KairoStore): PersistedSlice {
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
-function schedulePersistAndSync(get: () => KairoStore) {
+function persistAndSyncNow(get: () => KairoStore) {
+  // Immediately push rules to native Android/iOS blocker so switching apps reflects changes right away
+  get().syncToNative().catch(() => {});
+
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     const state = get();
     kairoStorage.setItem(STORAGE_KEY, JSON.stringify(pickPersisted(state))).catch(() => {});
-    state.syncToNative().catch(() => {});
-  }, 150);
+  }, 100);
 }
 
 export const useKairoStore = create<KairoStore>((set, get) => ({
@@ -368,6 +355,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
   hydrated: false,
   isFocusSessionRunning: false,
   activeFocusMode: 'pomodoro',
+  installedApps: [],
   permissions: {
     platform: 'web',
     accessibilityService: false,
@@ -394,12 +382,56 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       set({ hydrated: true });
     }
     await get().refreshPermissions();
+    await get().syncNativeUsageStats();
     await get().syncToNative();
   },
 
   refreshPermissions: async () => {
     const status = await KairoBlocker.getPermissionsStatus();
     set({ permissions: status });
+  },
+
+  syncNativeUsageStats: async () => {
+    const todayKey = toDateKey(new Date());
+    const nativeUsage = await KairoBlocker.getDailyUsageStats(todayKey);
+    if (!nativeUsage) return;
+
+    set((s) => {
+      const nextApps = s.apps.map((app) => {
+        const mins = nativeUsage.perAppMinutes[app.packageName];
+        return typeof mins === 'number' ? { ...app, usedMinutesToday: mins } : app;
+      });
+
+      const idx = s.dailyHistory.findIndex((d) => d.date === todayKey);
+      const nextHistory = [...s.dailyHistory];
+      if (idx >= 0) {
+        nextHistory[idx] = {
+          ...nextHistory[idx],
+          screenMinutes:
+            nativeUsage.totalScreenMinutes > 0
+              ? nativeUsage.totalScreenMinutes
+              : nextHistory[idx].screenMinutes,
+          pickups: nativeUsage.pickups > 0 ? nativeUsage.pickups : nextHistory[idx].pickups,
+          shortsBlocked: Math.max(nextHistory[idx].shortsBlocked, nativeUsage.shortsBlocked),
+        };
+      } else {
+        nextHistory.push({
+          date: todayKey,
+          screenMinutes: nativeUsage.totalScreenMinutes,
+          focusMinutes: 0,
+          pickups: nativeUsage.pickups,
+          shortsBlocked: nativeUsage.shortsBlocked,
+        });
+      }
+
+      return { apps: nextApps, dailyHistory: nextHistory.slice(-30) };
+    });
+  },
+
+  loadInstalledApps: async () => {
+    const list = await KairoBlocker.getInstalledApps();
+    set({ installedApps: list });
+    return list;
   },
 
   syncToNative: async () => {
@@ -417,21 +449,35 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
     await KairoBlocker.syncBlockingRules(payload);
   },
 
+  emergencyUnblockAll: async () => {
+    set((s) => ({
+      isFocusSessionRunning: false,
+      sleepMode: { ...s.sleepMode, enabled: false },
+      schedules: s.schedules.map((sc) => ({ ...sc, enabled: false })),
+      apps: s.apps.map((a) => ({ ...a, isBlocked: false })),
+    }));
+    persistAndSyncNow(get);
+  },
+
   setTheme: (themeId) => {
     set({ themeId });
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   setDailyFocusGoal: (dailyFocusGoalMinutes) => {
     set({ dailyFocusGoalMinutes: Math.max(15, Math.min(720, dailyFocusGoalMinutes)) });
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   toggleAppBlocked: (appId) => {
-    set((s) => ({
-      apps: s.apps.map((a) => (a.id === appId ? { ...a, isBlocked: !a.isBlocked } : a)),
-    }));
-    schedulePersistAndSync(get);
+    set((s) => {
+      const target = s.apps.find((a) => a.id === appId);
+      const nextBlocked = target ? !target.isBlocked : false;
+      return {
+        apps: s.apps.map((a) => (a.id === appId ? { ...a, isBlocked: nextBlocked } : a)),
+      };
+    });
+    persistAndSyncNow(get);
   },
 
   toggleAppMindfulPause: (appId) => {
@@ -440,7 +486,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         a.id === appId ? { ...a, enableMindfulPause: !a.enableMindfulPause } : a
       ),
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   setAppDailyLimit: (appId, dailyLimitMinutes) => {
@@ -449,45 +495,58 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         a.id === appId ? { ...a, dailyLimitMinutes: Math.max(0, dailyLimitMinutes) } : a
       ),
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
-  addCustomApp: (displayName, packageName, dailyLimitMinutes) => {
+  addCustomApp: (displayName, packageName, dailyLimitMinutes, category = 'other') => {
     const cleanName = displayName.trim();
     const cleanPkg =
       packageName.trim() || `custom.${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
     if (!cleanName) return;
-    const rule: AppBlockRule = {
-      id: `app-${Date.now()}`,
-      packageName: cleanPkg,
-      displayName: cleanName,
-      category: 'other',
-      dailyLimitMinutes: Math.max(0, dailyLimitMinutes),
-      usedMinutesToday: 0,
-      isBlocked: false,
-      enableMindfulPause: true,
-    };
-    set((s) => ({ apps: [rule, ...s.apps] }));
-    schedulePersistAndSync(get);
+    set((s) => {
+      if (s.apps.some((a) => a.packageName === cleanPkg)) return s;
+      const rule: AppBlockRule = {
+        id: `app-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        packageName: cleanPkg,
+        displayName: cleanName,
+        category,
+        dailyLimitMinutes: Math.max(0, dailyLimitMinutes),
+        usedMinutesToday: 0,
+        isBlocked: false,
+        enableMindfulPause: false,
+      };
+      return { apps: [rule, ...s.apps] };
+    });
+    persistAndSyncNow(get);
   },
 
   removeApp: (appId) => {
-    set((s) => ({ apps: s.apps.filter((a) => a.id !== appId) }));
-    schedulePersistAndSync(get);
+    set((s) => ({
+      apps: s.apps.filter((a) => a.id !== appId),
+      sleepMode: {
+        ...s.sleepMode,
+        blockedAppIds: s.sleepMode.blockedAppIds.filter((id) => id !== appId),
+      },
+      schedules: s.schedules.map((sc) => ({
+        ...sc,
+        blockedAppIds: sc.blockedAppIds.filter((id) => id !== appId),
+      })),
+    }));
+    persistAndSyncNow(get);
   },
 
   toggleShortForm: (key) => {
     set((s) => ({
       shortForm: { ...s.shortForm, [key]: !s.shortForm[key] },
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   updateYoutubeStudyMode: (patch) => {
     set((s) => ({
       youtubeStudyMode: { ...s.youtubeStudyMode, ...patch },
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   addYoutubeWhitelistChannel: (channel) => {
@@ -504,7 +563,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         },
       };
     });
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   removeYoutubeWhitelistChannel: (channel) => {
@@ -514,17 +573,17 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         whitelistedChannels: s.youtubeStudyMode.whitelistedChannels.filter((c) => c !== channel),
       },
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   updateMindfulPause: (patch) => {
     set((s) => ({ mindfulPause: { ...s.mindfulPause, ...patch } }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   updateStrictMode: (patch) => {
     set((s) => ({ strictMode: { ...s.strictMode, ...patch } }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   startStrictLock: (durationSeconds) => {
@@ -534,7 +593,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       strictMode: { ...s.strictMode, enabled: true, activeUntilTimestamp },
     }));
     KairoBlocker.startStrictSession(durationSeconds, preventUninstall).catch(() => {});
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   clearStrictLock: () => {
@@ -542,14 +601,30 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       strictMode: { ...s.strictMode, activeUntilTimestamp: null },
     }));
     KairoBlocker.stopStrictSession().catch(() => {});
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   toggleSchedule: (id) => {
     set((s) => ({
       schedules: s.schedules.map((sc) => (sc.id === id ? { ...sc, enabled: !sc.enabled } : sc)),
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
+  },
+
+  toggleScheduleApp: (scheduleId, appId) => {
+    set((s) => ({
+      schedules: s.schedules.map((sc) => {
+        if (sc.id !== scheduleId) return sc;
+        const exists = sc.blockedAppIds.includes(appId);
+        return {
+          ...sc,
+          blockedAppIds: exists
+            ? sc.blockedAppIds.filter((id) => id !== appId)
+            : [...sc.blockedAppIds, appId],
+        };
+      }),
+    }));
+    persistAndSyncNow(get);
   },
 
   addSchedule: (schedule) => {
@@ -558,17 +633,32 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       id: `sched-${Date.now()}`,
     };
     set((s) => ({ schedules: [item, ...s.schedules] }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   deleteSchedule: (id) => {
     set((s) => ({ schedules: s.schedules.filter((sc) => sc.id !== id) }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   updateSleepMode: (patch) => {
     set((s) => ({ sleepMode: { ...s.sleepMode, ...patch } }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
+  },
+
+  toggleSleepModeApp: (appId) => {
+    set((s) => {
+      const exists = s.sleepMode.blockedAppIds.includes(appId);
+      return {
+        sleepMode: {
+          ...s.sleepMode,
+          blockedAppIds: exists
+            ? s.sleepMode.blockedAppIds.filter((id) => id !== appId)
+            : [...s.sleepMode.blockedAppIds, appId],
+        },
+      };
+    });
+    persistAndSyncNow(get);
   },
 
   setFocusRunning: (isFocusSessionRunning, mode) => {
@@ -576,12 +666,12 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       isFocusSessionRunning,
       activeFocusMode: mode ?? s.activeFocusMode,
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   setFocusConfig: (patch) => {
     set((s) => ({ ...s, ...patch }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   recordFocusSession: (session) => {
@@ -603,9 +693,9 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       } else {
         nextHistory.push({
           date: todayKey,
-          screenMinutes: 60,
+          screenMinutes: 0,
           focusMinutes: addedMinutes,
-          pickups: 15,
+          pickups: 0,
           shortsBlocked: 0,
         });
       }
@@ -614,7 +704,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         dailyHistory: nextHistory.slice(-30),
       };
     });
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   incrementShortsBlocked: (count = 1) => {
@@ -624,14 +714,14 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         d.date === todayKey ? { ...d, shortsBlocked: d.shortsBlocked + count } : d
       ),
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   toggleSoundTrack: (id) => {
     set((s) => ({
       sounds: s.sounds.map((t) => (t.id === id ? { ...t, enabled: !t.enabled } : t)),
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   setSoundVolume: (id, volume) => {
@@ -639,7 +729,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
     set((s) => ({
       sounds: s.sounds.map((t) => (t.id === id ? { ...t, volume: clamped } : t)),
     }));
-    schedulePersistAndSync(get);
+    persistAndSyncNow(get);
   },
 
   exportDataJson: () => {
@@ -659,6 +749,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       hydrated: true,
       isFocusSessionRunning: false,
     });
+    await get().syncNativeUsageStats();
     await get().syncToNative();
   },
 }));

@@ -83,6 +83,54 @@ export function isYoutubeChannelAllowed(
   return studyMode.whitelistedChannels.some((ch) => ch.trim().toLowerCase() === normalized);
 }
 
+export interface AppEffectiveBlockStatus {
+  isEffectivelyBlocked: boolean;
+  reasons: string[];
+}
+
+export function getAppEffectiveBlockStatus(params: {
+  app: AppBlockRule;
+  schedules: ScheduleRule[];
+  sleepMode: SleepModeConfig;
+  isFocusSessionRunning: boolean;
+  now?: Date;
+}): AppEffectiveBlockStatus {
+  const now = params.now ?? new Date();
+  const reasons: string[] = [];
+
+  if (params.app.isBlocked) {
+    reasons.push('Manual');
+  }
+  if (
+    params.app.dailyLimitMinutes > 0 &&
+    params.app.usedMinutesToday >= params.app.dailyLimitMinutes
+  ) {
+    reasons.push('Daily Limit');
+  }
+  for (const schedule of params.schedules) {
+    if (
+      schedule.blockedAppIds.includes(params.app.id) &&
+      isScheduleCurrentlyActive(schedule, now)
+    ) {
+      reasons.push(schedule.name);
+    }
+  }
+  if (
+    params.sleepMode.blockedAppIds.includes(params.app.id) &&
+    isSleepModeCurrentlyActive(params.sleepMode, now)
+  ) {
+    reasons.push('Sleep Mode');
+  }
+  if (params.isFocusSessionRunning) {
+    reasons.push('Focus Session');
+  }
+
+  return {
+    isEffectivelyBlocked: reasons.length > 0,
+    reasons,
+  };
+}
+
 export function buildNativeBlockerPayload(params: {
   apps: AppBlockRule[];
   schedules: ScheduleRule[];

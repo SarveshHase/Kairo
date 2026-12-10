@@ -4,8 +4,8 @@ import type { SoundTrackId, SoundTrackState } from '@/types/kairo';
 /**
  * Offline Focus Soundscape Engine.
  * - Web: Real-time Web Audio API synthesis (Rain, Brown Noise, White Noise, Forest Wind, Binaural Alpha 200Hz/210Hz).
- * - iOS & Android: Synthesizes seamless local PCM WAV loops cached in app storage and plays them
- *   via `expo-audio` with background playback enabled — zero external network calls or licensed MP3s needed.
+ * - iOS & Android: Synthesizes seamless local PCM WAV loops cached in Paths.cache and plays them
+ *   via `expo-audio` with background playback enabled — zero external network calls needed.
  */
 
 interface WebTrackNode {
@@ -20,6 +20,7 @@ class AmbientAudioEngine {
     SoundTrackId,
     { play: () => void; pause: () => void; remove: () => void; volume: number; loop: boolean }
   >();
+  private nativeAudioConfigured = false;
   private isPlaying = false;
 
   private ensureWebContext(): AudioContext | null {
@@ -54,7 +55,7 @@ class AmbientAudioEngine {
       oscLeft.type = 'sine';
       oscRight.type = 'sine';
       oscLeft.frequency.value = 200;
-      oscRight.frequency.value = 210; // 10Hz Alpha wave beat
+      oscRight.frequency.value = 210;
       panLeft.pan.value = -0.8;
       panRight.pan.value = 0.8;
 
@@ -77,7 +78,6 @@ class AmbientAudioEngine {
       };
     }
 
-    // Generate 3-second seamless noise buffer
     const sampleRate = ctx.sampleRate;
     const length = sampleRate * 3;
     const buffer = ctx.createBuffer(1, length, sampleRate);
@@ -91,17 +91,14 @@ class AmbientAudioEngine {
         lastOut = data[i];
         data[i] *= 3.2;
       } else if (id === 'rain') {
-        // Pink-ish rain texture with gentle droplet modulation
         data[i] = (lastOut + 0.08 * white) / 1.08;
         lastOut = data[i];
         data[i] *= 1.8;
       } else if (id === 'forest') {
-        // Soft modulated wind sweep
         const lfo = 0.65 + 0.35 * Math.sin((2 * Math.PI * i) / length);
         data[i] = ((lastOut + 0.04 * white) / 1.04) * 2.1 * lfo;
         lastOut = data[i] / (2.1 * lfo);
       } else {
-        // White noise softened
         data[i] = white * 0.45;
       }
     }
@@ -147,31 +144,16 @@ class AmbientAudioEngine {
     if (Platform.OS === 'web') return null;
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const FileSystem = require('expo-file-system');
-      const dir = FileSystem.Paths?.cache?.uri ?? FileSystem.cacheDirectory;
-      if (!dir) return null;
-      const uri = `${dir}kairo_sound_${id}.wav`;
-
-      const sampleRate = 16000;
-      const durationSec = 2;
-      const numSamples = sampleRate * durationSec;
-      const wavBuffer = synthesizeMonoWav(id, sampleRate, numSamples);
-      const base64 = uint8ToBase64(wavBuffer);
-
-      if (FileSystem.File) {
-        const file = new FileSystem.File(uri);
-        if (!file.exists) {
-          file.write(wavBuffer);
-        }
-      } else if (FileSystem.writeAsStringAsync) {
-        const info = await FileSystem.getInfoAsync(uri);
-        if (!info.exists) {
-          await FileSystem.writeAsStringAsync(uri, base64, {
-            encoding: FileSystem.EncodingType?.Base64 ?? 'base64',
-          });
-        }
+      const { File, Paths } = require('expo-file-system');
+      const file = new File(Paths.cache, `kairo_sound_${id}_v2.wav`);
+      if (!file.exists) {
+        const sampleRate = 16000;
+        const durationSec = 3;
+        const wavBuffer = synthesizeMonoWav(id, sampleRate, sampleRate * durationSec);
+        file.create({ overwrite: true });
+        file.write(wavBuffer);
       }
-      return uri;
+      return file.uri;
     } catch {
       return null;
     }
@@ -199,11 +181,19 @@ class AmbientAudioEngine {
       return;
     }
 
-    // Native iOS / Android playback using expo-audio
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ExpoAudio = require('expo-audio');
       if (!ExpoAudio?.createAudioPlayer) return;
+
+      if (!this.nativeAudioConfigured && ExpoAudio.setAudioModeAsync) {
+        this.nativeAudioConfigured = true;
+        await ExpoAudio.setAudioModeAsync({
+          playsInSilentMode: true,
+          shouldPlayInBackground: true,
+          interruptionMode: 'mixWithOthers',
+        }).catch(() => {});
+      }
 
       for (const track of tracks) {
         const active = shouldPlay && track.enabled && track.volume > 0.01;
@@ -215,7 +205,7 @@ class AmbientAudioEngine {
           } else {
             const uri = await this.ensureNativeWavUri(track.id);
             if (!uri) continue;
-            const player = ExpoAudio.createAudioPlayer({ uri });
+            const player = ExpoAudio.createAudioPlayer(uri);
             player.loop = true;
             player.volume = track.volume;
             player.play();
@@ -264,8 +254,8 @@ function synthesizeMonoWav(id: SoundTrackId, sampleRate: number, numSamples: num
   writeAscii(view, 8, 'WAVE');
   writeAscii(view, 12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 1, true); // Mono
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * bytesPerSample, true);
   view.setUint16(32, bytesPerSample, true);
@@ -293,7 +283,12 @@ function synthesizeMonoWav(id: SoundTrackId, sampleRate: number, numSamples: num
     } else {
       sample = white * 0.22;
     }
-    view.setInt16(44 + i * 2, Math.floor(sample * 32767), true);
+    // Gentle 20ms crossfade envelope at loop edges to prevent audible clicks
+    const fadeSamples = Math.floor(sampleRate * 0.02);
+    let env = 1;
+    if (i < fadeSamples) env = i / fadeSamples;
+    else if (i > numSamples - fadeSamples) env = (numSamples - i) / fadeSamples;
+    view.setInt16(44 + i * 2, Math.floor(sample * env * 32767), true);
   }
 
   return new Uint8Array(buffer);
@@ -303,21 +298,6 @@ function writeAscii(view: DataView, offset: number, str: string) {
   for (let i = 0; i < str.length; i++) {
     view.setUint8(offset + i, str.charCodeAt(i));
   }
-}
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let result = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b1 = bytes[i];
-    const b2 = i + 1 < bytes.length ? bytes[i + 1] : 0;
-    const b3 = i + 2 < bytes.length ? bytes[i + 2] : 0;
-    result += chars[b1 >> 2];
-    result += chars[((b1 & 3) << 4) | (b2 >> 4)];
-    result += i + 1 < bytes.length ? chars[((b2 & 15) << 2) | (b3 >> 6)] : '=';
-    result += i + 2 < bytes.length ? chars[b3 & 63] : '=';
-  }
-  return result;
 }
 
 export const ambientAudio = new AmbientAudioEngine();

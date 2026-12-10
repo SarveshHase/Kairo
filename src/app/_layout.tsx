@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -12,12 +13,27 @@ function RootNavigator() {
   const theme = useKairoTheme();
   const hydrate = useKairoStore((s) => s.hydrate);
   const hydrated = useKairoStore((s) => s.hydrated);
+  const refreshPermissions = useKairoStore((s) => s.refreshPermissions);
+  const syncNativeUsageStats = useKairoStore((s) => s.syncNativeUsageStats);
+  const syncToNative = useKairoStore((s) => s.syncToNative);
 
   useEffect(() => {
     hydrate().finally(() => {
       SplashScreen.hideAsync().catch(() => {});
     });
   }, [hydrate]);
+
+  // Automatically re-check Android/iOS permissions, pull real UsageStats, and sync rules on resume
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        refreshPermissions().catch(() => {});
+        syncNativeUsageStats().catch(() => {});
+        syncToNative().catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, [refreshPermissions, syncNativeUsageStats, syncToNative]);
 
   if (!hydrated) {
     return null;

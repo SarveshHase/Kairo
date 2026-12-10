@@ -1,12 +1,25 @@
-import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {
   CheckCircle2,
   GraduationCap,
   Lock,
   Minus,
   Plus,
+  RefreshCw,
+  Search,
   ShieldAlert,
+  ShieldOff,
   Smartphone,
   Trash2,
   Wind,
@@ -22,6 +35,11 @@ import {
   SectionHeader,
   SettingSwitchRow,
 } from '@/components/ui';
+import {
+  getAppEffectiveBlockStatus,
+  isScheduleCurrentlyActive,
+  isSleepModeCurrentlyActive,
+} from '@/services/rulesEngine';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
 
@@ -31,8 +49,15 @@ export default function BlockerScreen() {
   const [newAppName, setNewAppName] = useState('');
   const [newAppPkg, setNewAppPkg] = useState('');
   const [pausePreviewOpen, setPausePreviewOpen] = useState(false);
+  const [appPickerOpen, setAppPickerOpen] = useState(false);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
 
   const apps = useKairoStore((s) => s.apps);
+  const installedApps = useKairoStore((s) => s.installedApps);
+  const schedules = useKairoStore((s) => s.schedules);
+  const sleepMode = useKairoStore((s) => s.sleepMode);
+  const isFocusSessionRunning = useKairoStore((s) => s.isFocusSessionRunning);
   const shortForm = useKairoStore((s) => s.shortForm);
   const youtubeStudyMode = useKairoStore((s) => s.youtubeStudyMode);
   const mindfulPause = useKairoStore((s) => s.mindfulPause);
@@ -50,7 +75,38 @@ export default function BlockerScreen() {
   const removeYoutubeWhitelistChannel = useKairoStore((s) => s.removeYoutubeWhitelistChannel);
   const updateMindfulPause = useKairoStore((s) => s.updateMindfulPause);
   const updateStrictMode = useKairoStore((s) => s.updateStrictMode);
+  const updateSleepMode = useKairoStore((s) => s.updateSleepMode);
+  const toggleSleepModeApp = useKairoStore((s) => s.toggleSleepModeApp);
   const refreshPermissions = useKairoStore((s) => s.refreshPermissions);
+  const syncNativeUsageStats = useKairoStore((s) => s.syncNativeUsageStats);
+  const loadInstalledApps = useKairoStore((s) => s.loadInstalledApps);
+  const emergencyUnblockAll = useKairoStore((s) => s.emergencyUnblockAll);
+
+  const sleepActive = isSleepModeCurrentlyActive(sleepMode);
+  const activeSchedules = useMemo(
+    () => schedules.filter((sc) => isScheduleCurrentlyActive(sc)),
+    [schedules]
+  );
+
+  const filteredInstalledApps = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return installedApps;
+    return installedApps.filter(
+      (a) =>
+        a.displayName.toLowerCase().includes(q) ||
+        a.packageName.toLowerCase().includes(q)
+    );
+  }, [installedApps, pickerQuery]);
+
+  const handleOpenInstalledPicker = async () => {
+    setAppPickerOpen(true);
+    setPickerLoading(true);
+    try {
+      await loadInstalledApps();
+    } finally {
+      setPickerLoading(false);
+    }
+  };
 
   const handleAddChannel = () => {
     if (!newChannel.trim()) return;
@@ -60,19 +116,78 @@ export default function BlockerScreen() {
 
   const handleAddApp = () => {
     if (!newAppName.trim()) return;
-    addCustomApp(newAppName, newAppPkg, 30);
+    addCustomApp(newAppName, newAppPkg, 0);
     setNewAppName('');
     setNewAppPkg('');
   };
 
+  const handleAppTogglePress = (appId: string, reasons: string[], isManuallyBlocked: boolean) => {
+    if (isManuallyBlocked) {
+      toggleAppBlocked(appId);
+      return;
+    }
+    // If blocked ONLY by Sleep Mode, remove it from Sleep Mode's list so it unblocks immediately
+    if (reasons.length === 1 && reasons[0] === 'Sleep Mode') {
+      toggleSleepModeApp(appId);
+      return;
+    }
+    toggleAppBlocked(appId);
+  };
+
   return (
     <ScreenContainer>
-      <View>
-        <Text style={[styles.title, { color: theme.colors.text }]}>App & Feed Blocker</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          Granular Shorts/Reels shields, YouTube Study Mode, limits & strict locks
-        </Text>
+      <View style={styles.topRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: theme.colors.text }]}>App & Feed Blocker</Text>
+          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+            Granular Shorts/Reels shields, YouTube Study Mode, limits & strict locks
+          </Text>
+        </View>
       </View>
+
+      {/* Active Global Lock Banner (so user always knows WHY apps are blocked) */}
+      {sleepActive || activeSchedules.length > 0 || isFocusSessionRunning ? (
+        <Card
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.warningSoft,
+              borderColor: theme.colors.warning,
+            },
+          ]}>
+          <SectionHeader
+            title="Active Automatic Lock"
+            subtitle={[
+              sleepActive ? 'Sleep Mode is active right now' : null,
+              activeSchedules.length > 0
+                ? `Schedule active: ${activeSchedules.map((s) => s.name).join(', ')}`
+                : null,
+              isFocusSessionRunning ? 'Focus Session is locking tracked apps' : null,
+            ]
+              .filter(Boolean)
+              .join(' • ')}
+          />
+          <View style={styles.bannerBtns}>
+            {sleepActive ? (
+              <PrimaryButton
+                label="Turn Off Sleep Mode"
+                variant="secondary"
+                onPress={() => updateSleepMode({ enabled: false })}
+                style={{ flex: 1 }}
+              />
+            ) : null}
+            <PrimaryButton
+              label="Unblock All Apps"
+              variant="danger"
+              icon={<ShieldOff size={15} color={theme.colors.danger} />}
+              onPress={() => {
+                emergencyUnblockAll().catch(() => {});
+              }}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       {/* Native Engine Permissions Card */}
       <Card style={styles.card}>
@@ -81,14 +196,27 @@ export default function BlockerScreen() {
           subtitle={
             isNativeBlockerLinked
               ? `Connected to ${Platform.OS.toUpperCase()} system blocker`
-              : 'Rules synced locally — build with `expo run:android` / `expo run:ios` to activate OS shield'
+              : 'Rules synced locally — install native build to activate OS shield'
           }
           right={
-            <Chip
-              label={isNativeBlockerLinked ? 'Linked' : 'Preview'}
-              selected
-              tone={isNativeBlockerLinked ? 'success' : 'warning'}
-            />
+            <View style={styles.permRight}>
+              <Pressable
+                onPress={async () => {
+                  await refreshPermissions();
+                  await syncNativeUsageStats();
+                }}
+                style={[
+                  styles.refreshBtn,
+                  { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                ]}>
+                <RefreshCw size={14} color={theme.colors.text} />
+              </Pressable>
+              <Chip
+                label={isNativeBlockerLinked ? 'Linked' : 'Preview'}
+                selected
+                tone={isNativeBlockerLinked ? 'success' : 'warning'}
+              />
+            </View>
           }
         />
 
@@ -155,7 +283,12 @@ export default function BlockerScreen() {
                 </Text>
                 <View style={styles.permStatus}>
                   {perm.ok ? (
-                    <CheckCircle2 size={16} color={theme.colors.success} />
+                    <View style={styles.grantedWrap}>
+                      <CheckCircle2 size={15} color={theme.colors.success} />
+                      <Text style={[styles.grantedText, { color: theme.colors.success }]}>
+                        Active
+                      </Text>
+                    </View>
                   ) : (
                     <Text style={[styles.permEnable, { color: theme.colors.accent }]}>
                       Grant
@@ -166,6 +299,151 @@ export default function BlockerScreen() {
             ))}
           </View>
         )}
+      </Card>
+
+      {/* App Limits & Block Rules */}
+      <Card style={styles.card}>
+        <SectionHeader
+          title="App Limits & Instant Block"
+          subtitle="Block apps immediately, set daily caps, or add installed apps"
+          right={
+            Platform.OS === 'android' ? (
+              <Pressable
+                onPress={handleOpenInstalledPicker}
+                style={[styles.pickBtn, { backgroundColor: theme.colors.accentSoft }]}>
+                <Smartphone size={14} color={theme.colors.accent} />
+                <Text style={[styles.pickBtnText, { color: theme.colors.accent }]}>
+                  Pick Apps
+                </Text>
+              </Pressable>
+            ) : null
+          }
+        />
+
+        <View style={styles.inlineInputRow}>
+          <TextInput
+            value={newAppName}
+            onChangeText={setNewAppName}
+            placeholder="App name (e.g. Discord)"
+            placeholderTextColor={theme.colors.textMuted}
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                color: theme.colors.text,
+              },
+            ]}
+          />
+          <TextInput
+            value={newAppPkg}
+            onChangeText={setNewAppPkg}
+            placeholder="Package (optional)"
+            placeholderTextColor={theme.colors.textMuted}
+            autoCapitalize="none"
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+                color: theme.colors.text,
+              },
+            ]}
+          />
+          <Pressable
+            onPress={handleAddApp}
+            style={[styles.addBtn, { backgroundColor: theme.colors.accent }]}>
+            <Plus size={18} color={theme.colors.accentText} />
+          </Pressable>
+        </View>
+
+        <View style={styles.appsList}>
+          {apps.map((app) => {
+            const status = getAppEffectiveBlockStatus({
+              app,
+              schedules,
+              sleepMode,
+              isFocusSessionRunning,
+            });
+            const badgeText = status.isEffectivelyBlocked
+              ? status.reasons[0] === 'Manual'
+                ? 'Blocked'
+                : `Blocked (${status.reasons[0]})`
+              : 'Allowed';
+
+            return (
+              <View
+                key={app.id}
+                style={[styles.appItem, { borderColor: theme.colors.border }]}>
+                <View style={styles.appTopRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.appName, { color: theme.colors.text }]}>
+                      {app.displayName}
+                    </Text>
+                    <Text style={[styles.appPkg, { color: theme.colors.textMuted }]}>
+                      {app.packageName} • {app.usedMinutesToday}m today
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => handleAppTogglePress(app.id, status.reasons, app.isBlocked)}
+                    style={[
+                      styles.blockPill,
+                      {
+                        backgroundColor: status.isEffectivelyBlocked
+                          ? theme.colors.dangerSoft
+                          : theme.colors.surfaceElevated,
+                        borderColor: status.isEffectivelyBlocked
+                          ? theme.colors.danger
+                          : theme.colors.border,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.blockPillText,
+                        {
+                          color: status.isEffectivelyBlocked
+                            ? theme.colors.danger
+                            : theme.colors.textSecondary,
+                        },
+                      ]}>
+                      {badgeText}
+                    </Text>
+                  </Pressable>
+                  <Pressable onPress={() => removeApp(app.id)} style={{ padding: 4 }}>
+                    <Trash2 size={16} color={theme.colors.textMuted} />
+                  </Pressable>
+                </View>
+
+                <View style={styles.appBottomRow}>
+                  <View style={styles.limitControls}>
+                    <Text style={[styles.limitLabel, { color: theme.colors.textSecondary }]}>
+                      Daily limit:
+                    </Text>
+                    <Pressable
+                      onPress={() => setAppDailyLimit(app.id, app.dailyLimitMinutes - 5)}
+                      style={[styles.miniBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                      <Minus size={13} color={theme.colors.text} />
+                    </Pressable>
+                    <Text style={[styles.limitVal, { color: theme.colors.text }]}>
+                      {app.dailyLimitMinutes > 0 ? `${app.dailyLimitMinutes}m` : 'None'}
+                    </Text>
+                    <Pressable
+                      onPress={() => setAppDailyLimit(app.id, app.dailyLimitMinutes + 5)}
+                      style={[styles.miniBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                      <Plus size={13} color={theme.colors.text} />
+                    </Pressable>
+                  </View>
+
+                  <Chip
+                    label="Mindful Pause"
+                    selected={app.enableMindfulPause}
+                    onPress={() => toggleAppMindfulPause(app.id)}
+                  />
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </Card>
 
       {/* Short-Form Video Blocker */}
@@ -295,121 +573,6 @@ export default function BlockerScreen() {
         ) : null}
       </Card>
 
-      {/* App Limits & Block Rules */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="App Limits & Instant Block"
-          subtitle="Set daily usage caps or lock apps outright"
-        />
-
-        <View style={styles.inlineInputRow}>
-          <TextInput
-            value={newAppName}
-            onChangeText={setNewAppName}
-            placeholder="App name (e.g. Discord)"
-            placeholderTextColor={theme.colors.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-                color: theme.colors.text,
-              },
-            ]}
-          />
-          <TextInput
-            value={newAppPkg}
-            onChangeText={setNewAppPkg}
-            placeholder="Package (optional)"
-            placeholderTextColor={theme.colors.textMuted}
-            autoCapitalize="none"
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-                color: theme.colors.text,
-              },
-            ]}
-          />
-          <Pressable
-            onPress={handleAddApp}
-            style={[styles.addBtn, { backgroundColor: theme.colors.accent }]}>
-            <Plus size={18} color={theme.colors.accentText} />
-          </Pressable>
-        </View>
-
-        <View style={styles.appsList}>
-          {apps.map((app) => (
-            <View
-              key={app.id}
-              style={[styles.appItem, { borderColor: theme.colors.border }]}>
-              <View style={styles.appTopRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.appName, { color: theme.colors.text }]}>
-                    {app.displayName}
-                  </Text>
-                  <Text style={[styles.appPkg, { color: theme.colors.textMuted }]}>
-                    {app.packageName} • {app.usedMinutesToday}m today
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => toggleAppBlocked(app.id)}
-                  style={[
-                    styles.blockPill,
-                    {
-                      backgroundColor: app.isBlocked
-                        ? theme.colors.dangerSoft
-                        : theme.colors.surfaceElevated,
-                      borderColor: app.isBlocked ? theme.colors.danger : theme.colors.border,
-                    },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.blockPillText,
-                      {
-                        color: app.isBlocked ? theme.colors.danger : theme.colors.textSecondary,
-                      },
-                    ]}>
-                    {app.isBlocked ? 'Blocked' : 'Allowed'}
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => removeApp(app.id)} style={{ padding: 4 }}>
-                  <Trash2 size={16} color={theme.colors.textMuted} />
-                </Pressable>
-              </View>
-
-              <View style={styles.appBottomRow}>
-                <View style={styles.limitControls}>
-                  <Text style={[styles.limitLabel, { color: theme.colors.textSecondary }]}>
-                    Daily limit:
-                  </Text>
-                  <Pressable
-                    onPress={() => setAppDailyLimit(app.id, app.dailyLimitMinutes - 5)}
-                    style={[styles.miniBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
-                    <Minus size={13} color={theme.colors.text} />
-                  </Pressable>
-                  <Text style={[styles.limitVal, { color: theme.colors.text }]}>
-                    {app.dailyLimitMinutes > 0 ? `${app.dailyLimitMinutes}m` : 'None'}
-                  </Text>
-                  <Pressable
-                    onPress={() => setAppDailyLimit(app.id, app.dailyLimitMinutes + 5)}
-                    style={[styles.miniBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
-                    <Plus size={13} color={theme.colors.text} />
-                  </Pressable>
-                </View>
-
-                <Chip
-                  label="Mindful Pause"
-                  selected={app.enableMindfulPause}
-                  onPress={() => toggleAppMindfulPause(app.id)}
-                />
-              </View>
-            </View>
-          ))}
-        </View>
-      </Card>
-
       {/* Mindful Pause Settings */}
       <Card style={styles.card}>
         <SectionHeader
@@ -475,6 +638,98 @@ export default function BlockerScreen() {
         />
       </Card>
 
+      {/* Installed Android Apps Picker Modal */}
+      <Modal visible={appPickerOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: theme.colors.bg, borderColor: theme.colors.border },
+            ]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+                Installed Apps
+              </Text>
+              <Pressable onPress={() => setAppPickerOpen(false)}>
+                <X size={20} color={theme.colors.text} />
+              </Pressable>
+            </View>
+
+            <View
+              style={[
+                styles.searchWrap,
+                {
+                  backgroundColor: theme.colors.surfaceElevated,
+                  borderColor: theme.colors.border,
+                },
+              ]}>
+              <Search size={16} color={theme.colors.textMuted} />
+              <TextInput
+                value={pickerQuery}
+                onChangeText={setPickerQuery}
+                placeholder="Search installed apps..."
+                placeholderTextColor={theme.colors.textMuted}
+                style={[styles.searchInput, { color: theme.colors.text }]}
+              />
+            </View>
+
+            {pickerLoading ? (
+              <View style={styles.loadingWrap}>
+                <ActivityIndicator color={theme.colors.accent} />
+                <Text style={{ color: theme.colors.textSecondary }}>Loading installed apps...</Text>
+              </View>
+            ) : (
+              <ScrollView contentContainerStyle={styles.pickerList}>
+                {filteredInstalledApps.length === 0 ? (
+                  <Text style={{ color: theme.colors.textSecondary, textAlign: 'center' }}>
+                    No matching installed apps found.
+                  </Text>
+                ) : (
+                  filteredInstalledApps.map((item) => {
+                    const alreadyAdded = apps.some((a) => a.packageName === item.packageName);
+                    return (
+                      <Pressable
+                        key={item.packageName}
+                        onPress={() => {
+                          if (!alreadyAdded) {
+                            addCustomApp(item.displayName, item.packageName, 0, item.category);
+                          }
+                        }}
+                        style={[
+                          styles.pickerItem,
+                          {
+                            backgroundColor: theme.colors.surface,
+                            borderColor: alreadyAdded
+                              ? theme.colors.success
+                              : theme.colors.border,
+                          },
+                        ]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.appName, { color: theme.colors.text }]}>
+                            {item.displayName}
+                          </Text>
+                          <Text style={[styles.appPkg, { color: theme.colors.textMuted }]}>
+                            {item.packageName}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            color: alreadyAdded ? theme.colors.success : theme.colors.accent,
+                            fontWeight: '700',
+                            fontSize: 13,
+                          }}>
+                          {alreadyAdded ? 'Added' : '+ Add'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })
+                )}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
       <MindfulPauseModal
         visible={pausePreviewOpen}
         appName="Instagram"
@@ -485,6 +740,11 @@ export default function BlockerScreen() {
 }
 
 const styles = StyleSheet.create({
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   title: {
     fontSize: 26,
     fontWeight: '800',
@@ -496,6 +756,23 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: 12,
+  },
+  bannerBtns: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  permRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  refreshBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   permActions: {
     gap: 10,
@@ -520,8 +797,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  grantedWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  grantedText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
   permEnable: {
     fontSize: 13,
+    fontWeight: '700',
+  },
+  pickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  pickBtnText: {
+    fontSize: 12,
     fontWeight: '700',
   },
   studySub: {
@@ -630,5 +928,58 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.68)',
+  },
+  modalSheet: {
+    height: '82%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    padding: 18,
+    gap: 12,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  pickerList: {
+    gap: 8,
+    paddingBottom: 24,
+  },
+  pickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 10,
   },
 });

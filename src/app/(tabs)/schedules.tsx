@@ -25,22 +25,31 @@ export default function SchedulesScreen() {
   const apps = useKairoStore((s) => s.apps);
 
   const toggleSchedule = useKairoStore((s) => s.toggleSchedule);
+  const toggleScheduleApp = useKairoStore((s) => s.toggleScheduleApp);
   const addSchedule = useKairoStore((s) => s.addSchedule);
   const deleteSchedule = useKairoStore((s) => s.deleteSchedule);
   const updateSleepMode = useKairoStore((s) => s.updateSleepMode);
+  const toggleSleepModeApp = useKairoStore((s) => s.toggleSleepModeApp);
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftStart, setDraftStart] = useState(9 * 60);
   const [draftEnd, setDraftEnd] = useState(11 * 60);
   const [draftDays, setDraftDays] = useState<number[]>([1, 2, 3, 4, 5]);
-  const [draftStrict, setDraftStrict] = useState(true);
+  const [draftStrict, setDraftStrict] = useState(false);
+  const [draftAppIds, setDraftAppIds] = useState<string[]>(() => apps.map((a) => a.id));
 
   const sleepActive = isSleepModeCurrentlyActive(sleepMode);
 
   const toggleDraftDay = (day: number) => {
     setDraftDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()
+    );
+  };
+
+  const toggleDraftApp = (appId: string) => {
+    setDraftAppIds((prev) =>
+      prev.includes(appId) ? prev.filter((id) => id !== appId) : [...prev, appId]
     );
   };
 
@@ -53,7 +62,7 @@ export default function SchedulesScreen() {
       endMinutes: draftEnd,
       enabled: true,
       strictMode: draftStrict,
-      blockedAppIds: apps.map((a) => a.id),
+      blockedAppIds: draftAppIds,
     });
     setDraftName('');
     setComposerOpen(false);
@@ -76,8 +85,8 @@ export default function SchedulesScreen() {
           title="Sleep Mode"
           subtitle={
             sleepActive
-              ? 'Active now — distracting apps locked until wake time'
-              : 'Automatically locks addictive feeds at bedtime'
+              ? 'Active now — selected apps locked until wake time'
+              : 'Automatically locks selected apps at bedtime'
           }
           right={
             <Moon
@@ -162,6 +171,20 @@ export default function SchedulesScreen() {
               </Pressable>
             </View>
           </View>
+        </View>
+
+        <Text style={[styles.subLabel, { color: theme.colors.textMuted }]}>
+          APPS LOCKED DURING SLEEP MODE
+        </Text>
+        <View style={styles.daysRow}>
+          {apps.map((app) => (
+            <Chip
+              key={app.id}
+              label={app.displayName}
+              selected={sleepMode.blockedAppIds.includes(app.id)}
+              onPress={() => toggleSleepModeApp(app.id)}
+            />
+          ))}
         </View>
 
         <SettingSwitchRow
@@ -270,6 +293,20 @@ export default function SchedulesScreen() {
               ))}
             </View>
 
+            <Text style={[styles.subLabel, { color: theme.colors.textMuted }]}>
+              APPS TO BLOCK
+            </Text>
+            <View style={styles.daysRow}>
+              {apps.map((app) => (
+                <Chip
+                  key={app.id}
+                  label={app.displayName}
+                  selected={draftAppIds.includes(app.id)}
+                  onPress={() => toggleDraftApp(app.id)}
+                />
+              ))}
+            </View>
+
             <SettingSwitchRow
               title="Enforce Strict Mode"
               value={draftStrict}
@@ -320,6 +357,17 @@ export default function SchedulesScreen() {
                     <Trash2 size={16} color={theme.colors.textMuted} />
                   </Pressable>
                 </View>
+
+                <View style={[styles.daysRow, { marginTop: 10 }]}>
+                  {apps.map((app) => (
+                    <Chip
+                      key={app.id}
+                      label={app.displayName}
+                      selected={sc.blockedAppIds.includes(app.id)}
+                      onPress={() => toggleScheduleApp(sc.id, app.id)}
+                    />
+                  ))}
+                </View>
               </View>
             );
           })}
@@ -341,6 +389,11 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: 14,
+  },
+  subLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
   },
   timeRow: {
     flexDirection: 'row',

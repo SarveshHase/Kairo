@@ -5,6 +5,7 @@ import {
   formatMinutesToHours,
   formatTimeOfDay,
   formatTimerClock,
+  getAppEffectiveBlockStatus,
   isMinuteInRange,
   isScheduleCurrentlyActive,
   isSleepModeCurrentlyActive,
@@ -183,5 +184,47 @@ describe('Kairo Rules Engine', () => {
         120
       )
     ).toBe(100);
+  });
+
+  test('reports exact effective block reasons (Sleep Mode vs Manual vs Allowed)', () => {
+    const app: AppBlockRule = {
+      id: 'app-yt',
+      packageName: 'com.google.android.youtube',
+      displayName: 'YouTube',
+      category: 'video',
+      dailyLimitMinutes: 0,
+      usedMinutesToday: 0,
+      isBlocked: false,
+      enableMindfulPause: false,
+    };
+    const sleep: SleepModeConfig = {
+      enabled: true,
+      bedtimeMinutes: 23 * 60,
+      wakeMinutes: 7 * 60,
+      autoAmberTheme: true,
+      strictLock: false,
+      windDownMinutes: 30,
+      blockedAppIds: ['app-yt'],
+    };
+
+    const at2am = getAppEffectiveBlockStatus({
+      app,
+      schedules: [],
+      sleepMode: sleep,
+      isFocusSessionRunning: false,
+      now: new Date('2026-12-11T02:00:00'),
+    });
+    expect(at2am.isEffectivelyBlocked).toBe(true);
+    expect(at2am.reasons).toEqual(['Sleep Mode']);
+
+    const whenSleepOff = getAppEffectiveBlockStatus({
+      app,
+      schedules: [],
+      sleepMode: { ...sleep, enabled: false },
+      isFocusSessionRunning: false,
+      now: new Date('2026-12-11T02:00:00'),
+    });
+    expect(whenSleepOff.isEffectivelyBlocked).toBe(false);
+    expect(whenSleepOff.reasons).toEqual([]);
   });
 });

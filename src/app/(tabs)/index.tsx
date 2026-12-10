@@ -19,6 +19,7 @@ import {
   computeFocusScore,
   computeFocusStreak,
   formatMinutesToHours,
+  getAppEffectiveBlockStatus,
   isScheduleCurrentlyActive,
   isSleepModeCurrentlyActive,
   isStrictSessionActive,
@@ -37,10 +38,13 @@ export default function TodayDashboardScreen() {
   const schedules = useKairoStore((s) => s.schedules);
   const sleepMode = useKairoStore((s) => s.sleepMode);
   const strictMode = useKairoStore((s) => s.strictMode);
+  const isFocusSessionRunning = useKairoStore((s) => s.isFocusSessionRunning);
   const dailyHistory = useKairoStore((s) => s.dailyHistory);
   const dailyFocusGoalMinutes = useKairoStore((s) => s.dailyFocusGoalMinutes);
   const sessions = useKairoStore((s) => s.sessions);
   const toggleAppBlocked = useKairoStore((s) => s.toggleAppBlocked);
+  const toggleSleepModeApp = useKairoStore((s) => s.toggleSleepModeApp);
+  const updateSleepMode = useKairoStore((s) => s.updateSleepMode);
 
   const todayData = useMemo(() => {
     const todayKey = toDateKey(new Date());
@@ -101,6 +105,7 @@ export default function TodayDashboardScreen() {
           label={`${streak}d Focus Streak`}
           selected
           tone="warning"
+          onPress={() => router.push('/(tabs)/analytics')}
         />
         <Chip
           label={`${blockedShortFormCount} Feeds Shielded`}
@@ -109,15 +114,56 @@ export default function TodayDashboardScreen() {
           onPress={() => router.push('/(tabs)/blocker')}
         />
         {youtubeStudyMode.enabled ? (
-          <Chip label="YT Study Mode" selected tone="accent" />
+          <Chip
+            label="YT Study Mode"
+            selected
+            tone="accent"
+            onPress={() => router.push('/(tabs)/blocker')}
+          />
         ) : null}
         {strictActive ? (
-          <Chip label="Strict Lock Active" selected tone="danger" />
+          <Chip
+            label="Strict Lock Active"
+            selected
+            tone="danger"
+            onPress={() => router.push('/(tabs)/focus')}
+          />
         ) : null}
         {sleepActive ? (
-          <Chip label="Sleep Mode" selected tone="warning" />
+          <Chip
+            label="Sleep Mode Active"
+            selected
+            tone="warning"
+            onPress={() => router.push('/(tabs)/schedules')}
+          />
         ) : null}
       </View>
+
+      {/* Clear Sleep Mode Banner when active so users are never surprised */}
+      {sleepActive ? (
+        <Card
+          style={[
+            styles.sleepBanner,
+            {
+              backgroundColor: theme.colors.warningSoft,
+              borderColor: theme.colors.warning,
+            },
+          ]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sleepBannerTitle, { color: theme.colors.text }]}>
+              Sleep Mode is locking {sleepMode.blockedAppIds.length} apps
+            </Text>
+            <Text style={[styles.sleepBannerSub, { color: theme.colors.textSecondary }]}>
+              Apps in your bedtime list stay blocked until wake time.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => updateSleepMode({ enabled: false })}
+            style={[styles.sleepOffBtn, { backgroundColor: theme.colors.surface }]}>
+            <Text style={[styles.sleepOffText, { color: theme.colors.text }]}>Turn Off</Text>
+          </Pressable>
+        </Card>
+      ) : null}
 
       {/* Hero Focus Score & Daily Metrics Card */}
       <Card style={styles.heroCard}>
@@ -260,7 +306,7 @@ export default function TodayDashboardScreen() {
       <Card style={styles.sectionCard}>
         <SectionHeader
           title="Quick App Limits"
-          subtitle="Tap to instantly block or inspect limits"
+          subtitle="Tap to instantly block or unblock apps"
           right={
             <Pressable onPress={() => router.push('/(tabs)/blocker')}>
               <Text style={[styles.linkText, { color: theme.colors.accent }]}>All Apps</Text>
@@ -269,12 +315,17 @@ export default function TodayDashboardScreen() {
         />
         <View style={styles.appList}>
           {apps.slice(0, 4).map((app) => {
+            const status = getAppEffectiveBlockStatus({
+              app,
+              schedules,
+              sleepMode,
+              isFocusSessionRunning,
+            });
             const pct =
               app.dailyLimitMinutes > 0
                 ? Math.min(100, Math.round((app.usedMinutesToday / app.dailyLimitMinutes) * 100))
                 : 0;
-            const overLimit =
-              app.dailyLimitMinutes > 0 && app.usedMinutesToday >= app.dailyLimitMinutes;
+
             return (
               <View key={app.id} style={styles.appRow}>
                 <View style={styles.appRowLeft}>
@@ -295,12 +346,11 @@ export default function TodayDashboardScreen() {
                         styles.progressFill,
                         {
                           width: `${pct}%`,
-                          backgroundColor:
-                            app.isBlocked || overLimit
-                              ? theme.colors.danger
-                              : pct > 75
-                                ? theme.colors.warning
-                                : theme.colors.accent,
+                          backgroundColor: status.isEffectivelyBlocked
+                            ? theme.colors.danger
+                            : pct > 75
+                              ? theme.colors.warning
+                              : theme.colors.accent,
                         },
                       ]}
                     />
@@ -308,29 +358,38 @@ export default function TodayDashboardScreen() {
                 </View>
 
                 <Pressable
-                  onPress={() => toggleAppBlocked(app.id)}
+                  onPress={() => {
+                    if (!app.isBlocked && status.reasons.length === 1 && status.reasons[0] === 'Sleep Mode') {
+                      toggleSleepModeApp(app.id);
+                    } else {
+                      toggleAppBlocked(app.id);
+                    }
+                  }}
                   style={[
                     styles.blockBadge,
                     {
-                      backgroundColor:
-                        app.isBlocked || overLimit
-                          ? theme.colors.dangerSoft
-                          : theme.colors.surfaceElevated,
-                      borderColor:
-                        app.isBlocked || overLimit ? theme.colors.danger : theme.colors.border,
+                      backgroundColor: status.isEffectivelyBlocked
+                        ? theme.colors.dangerSoft
+                        : theme.colors.surfaceElevated,
+                      borderColor: status.isEffectivelyBlocked
+                        ? theme.colors.danger
+                        : theme.colors.border,
                     },
                   ]}>
                   <Text
                     style={[
                       styles.blockBadgeText,
                       {
-                        color:
-                          app.isBlocked || overLimit
-                            ? theme.colors.danger
-                            : theme.colors.textSecondary,
+                        color: status.isEffectivelyBlocked
+                          ? theme.colors.danger
+                          : theme.colors.textSecondary,
                       },
                     ]}>
-                    {app.isBlocked ? 'Blocked' : overLimit ? 'Limit Hit' : 'Block'}
+                    {status.isEffectivelyBlocked
+                      ? status.reasons[0] === 'Manual'
+                        ? 'Blocked'
+                        : status.reasons[0]
+                      : 'Block'}
                   </Text>
                 </Pressable>
               </View>
@@ -377,6 +436,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  sleepBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  sleepBannerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  sleepBannerSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  sleepOffBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  sleepOffText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   heroCard: {
     gap: 16,

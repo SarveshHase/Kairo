@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
-import { Download, Flame, ShieldCheck, Smartphone, X } from 'lucide-react-native';
+import { Download, Flame, RefreshCw, Share2, ShieldCheck, Smartphone, X } from 'lucide-react-native';
 import { Card, PrimaryButton, ScreenContainer, SectionHeader } from '@/components/ui';
 import {
   WEEKDAY_SHORT,
@@ -17,6 +17,7 @@ export default function AnalyticsScreen() {
   const apps = useKairoStore((s) => s.apps);
   const sessions = useKairoStore((s) => s.sessions);
   const exportDataJson = useKairoStore((s) => s.exportDataJson);
+  const syncNativeUsageStats = useKairoStore((s) => s.syncNativeUsageStats);
 
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
@@ -40,11 +41,7 @@ export default function AnalyticsScreen() {
   );
 
   const maxMinutes = useMemo(() => {
-    const peak = Math.max(
-      60,
-      ...last7.map((d) => Math.max(d.screenMinutes, d.focusMinutes))
-    );
-    return peak;
+    return Math.max(60, ...last7.map((d) => Math.max(d.screenMinutes, d.focusMinutes)));
   }, [last7]);
 
   const sortedApps = useMemo(
@@ -56,15 +53,36 @@ export default function AnalyticsScreen() {
   const chartWidth = 310;
   const slotWidth = chartWidth / Math.max(1, last7.length);
 
+  const handleShareExport = async () => {
+    try {
+      await Share.share({
+        title: 'Kairo Backup JSON',
+        message: exportDataJson(),
+      });
+    } catch {
+      setExportModalOpen(true);
+    }
+  };
+
   return (
     <ScreenContainer>
       <View style={styles.headerRow}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: theme.colors.text }]}>Insights & Reports</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-            100% local analytics • Your data never leaves your device
+            100% local analytics • Synced from device Usage Stats
           </Text>
         </View>
+        <Pressable
+          onPress={() => {
+            syncNativeUsageStats().catch(() => {});
+          }}
+          style={[
+            styles.refreshBtn,
+            { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+          ]}>
+          <RefreshCw size={18} color={theme.colors.text} />
+        </Pressable>
       </View>
 
       {/* Summary 2x2 Grid */}
@@ -216,14 +234,23 @@ export default function AnalyticsScreen() {
       <Card style={styles.card}>
         <SectionHeader
           title="Own Your Data"
-          subtitle="Export your complete Kairo history & rules as open JSON"
+          subtitle="Export or share your complete Kairo history & rules as open JSON"
         />
-        <PrimaryButton
-          label="Inspect / Export JSON Backup"
-          variant="secondary"
-          icon={<Download size={16} color={theme.colors.text} />}
-          onPress={() => setExportModalOpen(true)}
-        />
+        <View style={styles.exportBtns}>
+          <PrimaryButton
+            label="View JSON"
+            variant="secondary"
+            icon={<Download size={16} color={theme.colors.text} />}
+            onPress={() => setExportModalOpen(true)}
+            style={{ flex: 1 }}
+          />
+          <PrimaryButton
+            label="Share Backup"
+            icon={<Share2 size={16} color={theme.colors.accentText} />}
+            onPress={handleShareExport}
+            style={{ flex: 1 }}
+          />
+        </View>
       </Card>
 
       <Modal visible={exportModalOpen} animationType="slide" transparent>
@@ -258,6 +285,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
+  },
+  refreshBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontSize: 26,
@@ -333,6 +369,10 @@ const styles = StyleSheet.create({
   barFill: {
     height: '100%',
     borderRadius: 4,
+  },
+  exportBtns: {
+    flexDirection: 'row',
+    gap: 10,
   },
   modalOverlay: {
     flex: 1,

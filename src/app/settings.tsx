@@ -1,6 +1,6 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check, Minus, Plus, RotateCcw, Sparkles } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Check, Minus, Plus, RefreshCw, RotateCcw, ShieldOff, Sparkles } from 'lucide-react-native';
 import { Card, PrimaryButton, ScreenContainer, SectionHeader } from '@/components/ui';
 import { formatMinutesToHours } from '@/services/rulesEngine';
 import { useKairoStore } from '@/store/useKairoStore';
@@ -9,14 +9,36 @@ import { THEME_LIST } from '@/theme/themes';
 
 export default function SettingsScreen() {
   const theme = useKairoTheme();
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const themeId = useKairoStore((s) => s.themeId);
   const dailyFocusGoalMinutes = useKairoStore((s) => s.dailyFocusGoalMinutes);
   const setTheme = useKairoStore((s) => s.setTheme);
   const setDailyFocusGoal = useKairoStore((s) => s.setDailyFocusGoal);
   const resetAllData = useKairoStore((s) => s.resetAllData);
+  const syncToNative = useKairoStore((s) => s.syncToNative);
+  const emergencyUnblockAll = useKairoStore((s) => s.emergencyUnblockAll);
+
+  const showNotice = (msg: string) => {
+    setStatusMessage(msg);
+    if (Platform.OS !== 'web') {
+      Alert.alert('Kairo', msg);
+    }
+  };
 
   return (
     <ScreenContainer>
+      {statusMessage ? (
+        <Card
+          style={{
+            backgroundColor: theme.colors.successSoft,
+            borderColor: theme.colors.success,
+          }}>
+          <Text style={{ color: theme.colors.success, fontWeight: '700', fontSize: 13 }}>
+            {statusMessage}
+          </Text>
+        </Card>
+      ) : null}
+
       {/* Theme Gallery */}
       <Card style={styles.card}>
         <SectionHeader
@@ -90,6 +112,32 @@ export default function SettingsScreen() {
         </View>
       </Card>
 
+      {/* Shield Controls & Troubleshooting */}
+      <Card style={styles.card}>
+        <SectionHeader
+          title="Shield Controls"
+          subtitle="Force-sync native rules or clear all active app blocks"
+        />
+        <PrimaryButton
+          label="Sync Rules to Native Shield Now"
+          variant="secondary"
+          icon={<RefreshCw size={16} color={theme.colors.text} />}
+          onPress={async () => {
+            await syncToNative();
+            showNotice('Native blocking rules synced.');
+          }}
+        />
+        <PrimaryButton
+          label="Unblock All Apps & Pause Schedules"
+          variant="danger"
+          icon={<ShieldOff size={16} color={theme.colors.danger} />}
+          onPress={async () => {
+            await emergencyUnblockAll();
+            showNotice('All app blocks, Sleep Mode, and schedules paused.');
+          }}
+        />
+      </Card>
+
       {/* Open Source Info */}
       <Card style={styles.card}>
         <SectionHeader
@@ -105,8 +153,9 @@ export default function SettingsScreen() {
           label="Reset Local Data to Defaults"
           variant="danger"
           icon={<RotateCcw size={16} color={theme.colors.danger} />}
-          onPress={() => {
-            resetAllData().catch(() => {});
+          onPress={async () => {
+            await resetAllData();
+            showNotice('All local data reset to clean defaults.');
           }}
         />
       </Card>
