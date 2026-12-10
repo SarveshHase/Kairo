@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   CheckCircle2,
@@ -24,6 +24,10 @@ import {
 } from '@/components/ui';
 import { ambientAudio } from '@/services/ambientAudio';
 import { hapticImpact, hapticSuccess, hapticWarning } from '@/services/haptics';
+import {
+  cancelFocusNotification,
+  scheduleFocusCompleteNotification,
+} from '@/services/notifications';
 import { formatTimerClock } from '@/services/rulesEngine';
 import { FOCUS_TAGS, useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
@@ -60,9 +64,61 @@ export default function FocusTimerScreen() {
   const [strictForSession, setStrictForSession] = useState(strictMode.enabled);
   const [soundModalOpen, setSoundModalOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
+
   const startedAtRef = useRef<number | null>(null);
+  const endTimestampRef = useRef<number | null>(null);
+  const stopwatchBaseElapsedRef = useRef<number>(0);
 
   const remainingSeconds = activeRemaining ?? targetSeconds;
+
+  const completePhase = useCallback(() => {
+    hapticSuccess();
+    cancelFocusNotification().catch(() => {});
+    const now = Date.now();
+    endTimestampRef.current = null;
+
+    if (!isBreakPhase) {
+      recordFocusSession({
+        mode,
+        tag: focusTag,
+        startedAt: startedAtRef.current ?? now - targetSeconds * 1000,
+        endedAt: now,
+        durationSeconds: targetSeconds,
+        completed: true,
+        strictMode: strictForSession,
+      });
+      clearStrictLock();
+      if (mode === 'pomodoro') {
+        const breakSecs = pomodoroBreakMinutes * 60;
+        const breakEnd = now + breakSecs * 1000;
+        setIsBreakPhase(true);
+        setActiveRemaining(breakSecs);
+        endTimestampRef.current = breakEnd;
+        scheduleFocusCompleteNotification({
+          endTimestampMs: breakEnd,
+          tag: focusTag,
+          isBreak: true,
+        }).catch(() => {});
+        return;
+      }
+    } else {
+      setIsBreakPhase(false);
+    }
+
+    setIsRunning(false);
+    setFocusRunning(false);
+    setActiveRemaining(null);
+  }, [
+    isBreakPhase,
+    mode,
+    focusTag,
+    targetSeconds,
+    pomodoroBreakMinutes,
+    strictForSession,
+    recordFocusSession,
+    clearStrictLock,
+    setFocusRunning,
+  ]);
 
   // Keep screen awake while running
   useEffect(() => {
@@ -88,69 +144,67 @@ export default function FocusTimerScreen() {
     };
   }, []);
 
-  // Main 1-second timer tick
+  // Wall-clock accurate timer tick + foreground resume sync (zero drift when screen locks)
   useEffect(() => {
     if (!isRunning) return;
-    const interval = setInterval(() => {
+
+    const syncClock = () => {
+      const now = Date.now();
       if (mode === 'stopwatch') {
-        setElapsedSeconds((prev) => prev + 1);
+        const start = startedAtRef.current ?? now;
+        const total = stopwatchBaseElapsedRef.current + Math.floor((now - start) / 1000);
+        setElapsedSeconds(total);
         return;
       }
-      setActiveRemaining((prev) => {
-        const current = prev ?? targetSeconds;
-        if (current <= 1) {
-          hapticSuccess();
-          const now = Date.now();
-          if (!isBreakPhase) {
-            recordFocusSession({
-              mode,
-              tag: focusTag,
-              startedAt: startedAtRef.current ?? now - targetSeconds * 1000,
-              endedAt: now,
-              durationSeconds: targetSeconds,
-              completed: true,
-              strictMode: strictForSession,
-            });
-            clearStrictLock();
-            if (mode === 'pomodoro') {
-              setIsBreakPhase(true);
-              return pomodoroBreakMinutes * 60;
-            }
-          } else {
-            setIsBreakPhase(false);
-          }
-          setIsRunning(false);
-          setFocusRunning(false);
-          return null;
-        }
-        return current - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [
-    isRunning,
-    mode,
-    isBreakPhase,
-    focusTag,
-    targetSeconds,
-    pomodoroBreakMinutes,
-    strictForSession,
-    recordFocusSession,
-    clearStrictLock,
-    setFocusRunning,
-  ]);
+
+      const endMs = endTimestampRef.current;
+      if (endMs === null) return;
+      const secsLeft = Math.ceil((endMs - now) / 1000);
+      if (secsLeft <= 0) {
+        completePhase();
+      } else {
+        setActiveRemaining(secsLeft);
+      }
+    };
+
+    const interval = setInterval(syncClock, 500);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncClock();
+    });
+
+    return () => {
+      clearInterval(interval);
+      appSub.remove();
+    };
+  }, [isRunning, mode, completePhase]);
 
   const handleStart = () => {
     hapticImpact('medium');
-    const initialSecs =
-      mode !== 'stopwatch' && remainingSeconds <= 0 ? targetSeconds : remainingSeconds;
-    if (mode !== 'stopwatch') {
-      setActiveRemaining(initialSecs);
+    const now = Date.now();
+
+    if (mode === 'stopwatch') {
+      startedAtRef.current = now;
+      stopwatchBaseElapsedRef.current = elapsedSeconds;
+      setIsRunning(true);
+      setFocusRunning(true, mode);
+      return;
     }
-    startedAtRef.current = Date.now();
+
+    const initialSecs = remainingSeconds <= 0 ? targetSeconds : remainingSeconds;
+    const endMs = now + initialSecs * 1000;
+    startedAtRef.current = now;
+    endTimestampRef.current = endMs;
+    setActiveRemaining(initialSecs);
     setIsRunning(true);
     setFocusRunning(true, mode);
-    if (strictForSession && mode !== 'stopwatch') {
+
+    scheduleFocusCompleteNotification({
+      endTimestampMs: endMs,
+      tag: focusTag,
+      isBreak: isBreakPhase,
+    }).catch(() => {});
+
+    if (strictForSession && !isBreakPhase) {
       startStrictLock(initialSecs);
     }
   };
@@ -158,14 +212,21 @@ export default function FocusTimerScreen() {
   const handlePause = () => {
     if (strictForSession && isRunning && !isBreakPhase) {
       hapticWarning();
-      if (Platform.OS === 'web') return;
-      Alert.alert(
-        'Strict Mode Active',
-        'No-loophole strict lock is active. Finish your session to unlock apps and end the timer.'
-      );
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          'Strict Mode Active',
+          'No-loophole strict lock is active. Finish your session to unlock apps and end the timer.'
+        );
+      }
       return;
     }
     hapticImpact('light');
+    cancelFocusNotification().catch(() => {});
+    if (mode !== 'stopwatch' && endTimestampRef.current !== null) {
+      const left = Math.max(0, Math.ceil((endTimestampRef.current - Date.now()) / 1000));
+      setActiveRemaining(left);
+      endTimestampRef.current = null;
+    }
     setIsRunning(false);
     setFocusRunning(false);
   };
@@ -175,6 +236,7 @@ export default function FocusTimerScreen() {
       setIsRunning(false);
       setFocusRunning(false);
       setElapsedSeconds(0);
+      stopwatchBaseElapsedRef.current = 0;
       return;
     }
     hapticSuccess();
@@ -192,6 +254,7 @@ export default function FocusTimerScreen() {
     setIsRunning(false);
     setFocusRunning(false);
     setElapsedSeconds(0);
+    stopwatchBaseElapsedRef.current = 0;
   };
 
   const handleReset = () => {
@@ -199,6 +262,9 @@ export default function FocusTimerScreen() {
       hapticWarning();
       return;
     }
+    cancelFocusNotification().catch(() => {});
+    endTimestampRef.current = null;
+    stopwatchBaseElapsedRef.current = 0;
     setIsRunning(false);
     setIsBreakPhase(false);
     setFocusRunning(false);
@@ -221,18 +287,26 @@ export default function FocusTimerScreen() {
     }
   };
 
+  const adjustBreakDuration = (delta: number) => {
+    if (isRunning) return;
+    setFocusConfig({
+      pomodoroBreakMinutes: Math.max(1, Math.min(30, pomodoroBreakMinutes + delta)),
+    });
+  };
+
   const switchMode = (nextMode: FocusMode) => {
     if (isRunning) return;
     setIsBreakPhase(false);
     setActiveRemaining(null);
     setElapsedSeconds(0);
+    stopwatchBaseElapsedRef.current = 0;
     setFocusConfig({ activeFocusMode: nextMode });
   };
 
   const totalForRing = isBreakPhase ? pomodoroBreakMinutes * 60 : targetSeconds;
   const ringProgress =
     mode === 'stopwatch'
-      ? ((elapsedSeconds % 3600) / 3600) || 0.04
+      ? (elapsedSeconds % 3600) / 3600 || 0.04
       : totalForRing > 0
         ? 1 - remainingSeconds / totalForRing
         : 0;
@@ -350,24 +424,44 @@ export default function FocusTimerScreen() {
           </Text>
         </ProgressRing>
 
-        {/* Duration Adjuster (when idle & non-stopwatch) */}
+        {/* Duration Adjusters (when idle & non-stopwatch) */}
         {!isRunning && mode !== 'stopwatch' ? (
-          <View style={styles.adjustRow}>
-            <Pressable
-              onPress={() => adjustDuration(-5)}
-              style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
-              <Minus size={18} color={theme.colors.text} />
-            </Pressable>
-            <Text style={[styles.adjustText, { color: theme.colors.textSecondary }]}>
-              {mode === 'pomodoro'
-                ? `${pomodoroWorkMinutes}m work • ${pomodoroBreakMinutes}m break`
-                : `${countdownMinutes} minutes`}
-            </Text>
-            <Pressable
-              onPress={() => adjustDuration(5)}
-              style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
-              <Plus size={18} color={theme.colors.text} />
-            </Pressable>
+          <View style={styles.adjustGroup}>
+            <View style={styles.adjustRow}>
+              <Pressable
+                onPress={() => adjustDuration(-5)}
+                style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                <Minus size={18} color={theme.colors.text} />
+              </Pressable>
+              <Text style={[styles.adjustText, { color: theme.colors.textSecondary }]}>
+                {mode === 'pomodoro'
+                  ? `Work: ${pomodoroWorkMinutes}m`
+                  : `${countdownMinutes} minutes`}
+              </Text>
+              <Pressable
+                onPress={() => adjustDuration(5)}
+                style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                <Plus size={18} color={theme.colors.text} />
+              </Pressable>
+            </View>
+
+            {mode === 'pomodoro' ? (
+              <View style={styles.adjustRow}>
+                <Pressable
+                  onPress={() => adjustBreakDuration(-1)}
+                  style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                  <Minus size={16} color={theme.colors.text} />
+                </Pressable>
+                <Text style={[styles.adjustSubText, { color: theme.colors.textMuted }]}>
+                  Break: {pomodoroBreakMinutes}m
+                </Text>
+                <Pressable
+                  onPress={() => adjustBreakDuration(1)}
+                  style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                  <Plus size={16} color={theme.colors.text} />
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -375,7 +469,11 @@ export default function FocusTimerScreen() {
         <View style={styles.controlsRow}>
           {!isRunning ? (
             <PrimaryButton
-              label="Begin Session"
+              label={
+                activeRemaining !== null && activeRemaining < targetSeconds && mode !== 'stopwatch'
+                  ? 'Resume Session'
+                  : 'Begin Session'
+              }
               icon={<Play size={18} color={theme.colors.accentText} />}
               onPress={handleStart}
               style={{ flex: 1 }}
@@ -437,7 +535,7 @@ export default function FocusTimerScreen() {
 
         <SettingSwitchRow
           title="Strict Mode (No-Loophole)"
-          subtitle="Blocks ending the timer early, exiting apps, and uninstalling until complete"
+          subtitle="Blocks ending the timer early, tampering with Settings, and uninstalling until complete"
           value={strictForSession}
           disabled={isRunning}
           onValueChange={(next) => {
@@ -453,25 +551,31 @@ export default function FocusTimerScreen() {
           title="Recent Sessions"
           subtitle={`${sessions.length} logged locally`}
         />
-        {sessions.slice(0, 4).map((sess) => (
-          <View
-            key={sess.id}
-            style={[styles.sessionRow, { borderColor: theme.colors.border }]}>
-            <View>
-              <Text style={[styles.sessionTag, { color: theme.colors.text }]}>
-                {sess.tag}{' '}
-                <Text style={{ color: theme.colors.textMuted, fontWeight: '500' }}>
-                  ({sess.mode})
+        {sessions.length === 0 ? (
+          <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>
+            Complete your first focus block to start building your streak.
+          </Text>
+        ) : (
+          sessions.slice(0, 5).map((sess) => (
+            <View
+              key={sess.id}
+              style={[styles.sessionRow, { borderColor: theme.colors.border }]}>
+              <View>
+                <Text style={[styles.sessionTag, { color: theme.colors.text }]}>
+                  {sess.tag}{' '}
+                  <Text style={{ color: theme.colors.textMuted, fontWeight: '500' }}>
+                    ({sess.mode})
+                  </Text>
                 </Text>
-              </Text>
-              <Text style={[styles.sessionMeta, { color: theme.colors.textSecondary }]}>
-                {Math.max(1, Math.round(sess.durationSeconds / 60))} min
-                {sess.strictMode ? ' • Strict' : ''}
-              </Text>
+                <Text style={[styles.sessionMeta, { color: theme.colors.textSecondary }]}>
+                  {Math.max(1, Math.round(sess.durationSeconds / 60))} min
+                  {sess.strictMode ? ' • Strict' : ''}
+                </Text>
+              </View>
+              <Chip label={sess.completed ? 'Completed' : 'Partial'} selected tone="success" />
             </View>
-            <Chip label={sess.completed ? 'Completed' : 'Partial'} selected tone="success" />
-          </View>
-        ))}
+          ))
+        )}
       </Card>
 
       <SoundMixerModal
@@ -546,21 +650,33 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: 'center',
   },
+  adjustGroup: {
+    gap: 10,
+    alignItems: 'center',
+  },
   adjustRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
   },
   adjustBtn: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   adjustText: {
     fontSize: 14,
+    fontWeight: '700',
+    minWidth: 110,
+    textAlign: 'center',
+  },
+  adjustSubText: {
+    fontSize: 13,
     fontWeight: '600',
+    minWidth: 110,
+    textAlign: 'center',
   },
   controlsRow: {
     flexDirection: 'row',
@@ -585,6 +701,10 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     marginVertical: 4,
+  },
+  emptyText: {
+    fontSize: 13,
+    paddingVertical: 4,
   },
   sessionRow: {
     flexDirection: 'row',

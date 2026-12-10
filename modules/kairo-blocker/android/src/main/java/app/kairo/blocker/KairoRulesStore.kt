@@ -2,9 +2,60 @@ package app.kairo.blocker
 
 import android.content.Context
 import org.json.JSONObject
+import java.util.Calendar
+
+data class NativeScheduleRule(
+  val name: String,
+  val days: Set<Int>, // 0 = Sun .. 6 = Sat
+  val startMinutes: Int,
+  val endMinutes: Int,
+  val enabled: Boolean,
+  val strictMode: Boolean,
+  val blockedPackages: Set<String>
+) {
+  fun isActiveNow(cal: Calendar = Calendar.getInstance()): Boolean {
+    if (!enabled) return false
+    val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    val today = cal.get(Calendar.DAY_OF_WEEK) - 1 // Calendar.SUNDAY = 1 -> 0
+
+    return if (startMinutes < endMinutes) {
+      days.contains(today) && currentMinutes in startMinutes until endMinutes
+    } else if (startMinutes > endMinutes) {
+      if (currentMinutes >= startMinutes) {
+        days.contains(today)
+      } else if (currentMinutes < endMinutes) {
+        val yesterday = (today + 6) % 7
+        days.contains(yesterday)
+      } else {
+        false
+      }
+    } else {
+      false
+    }
+  }
+}
+
+data class NativeSleepModeRule(
+  val enabled: Boolean = false,
+  val bedtimeMinutes: Int = 23 * 60,
+  val wakeMinutes: Int = 7 * 60,
+  val strictLock: Boolean = false,
+  val blockedPackages: Set<String> = emptySet()
+) {
+  fun isActiveNow(cal: Calendar = Calendar.getInstance()): Boolean {
+    if (!enabled || bedtimeMinutes == wakeMinutes) return false
+    val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    return if (bedtimeMinutes < wakeMinutes) {
+      currentMinutes in bedtimeMinutes until wakeMinutes
+    } else {
+      currentMinutes >= bedtimeMinutes || currentMinutes < wakeMinutes
+    }
+  }
+}
 
 data class KairoNativeRules(
   val blockedPackages: Set<String> = emptySet(),
+  val dailyLimits: Map<String, Int> = emptyMap(),
   val mindfulPausePackages: Set<String> = emptySet(),
   val mindfulPauseEnabled: Boolean = true,
   val mindfulPauseSeconds: Int = 10,
@@ -13,15 +64,42 @@ data class KairoNativeRules(
   val blockInstagramReels: Boolean = false,
   val blockTiktok: Boolean = false,
   val blockSnapchatSpotlight: Boolean = false,
+  val blockRedditFeed: Boolean = false,
+  val blockXFeed: Boolean = false,
   val youtubeStudyModeEnabled: Boolean = false,
+  val youtubeBlockHomeFeed: Boolean = false,
   val youtubeBlockComments: Boolean = false,
+  val youtubeBlockRecommendations: Boolean = false,
   val youtubeWhitelistedChannels: Set<String> = emptySet(),
   val strictPreventUninstall: Boolean = true,
   val strictBlockSettings: Boolean = true,
-  val strictLockedUntilMs: Long = 0L
+  val strictLockedUntilMs: Long = 0L,
+  val schedules: List<NativeScheduleRule> = emptyList(),
+  val sleepMode: NativeSleepModeRule = NativeSleepModeRule()
 ) {
   fun isStrictLockedNow(nowMs: Long = System.currentTimeMillis()): Boolean {
-    return strictLockedUntilMs > nowMs
+    if (strictLockedUntilMs > nowMs) return true
+    val cal = Calendar.getInstance()
+    if (sleepMode.strictLock && sleepMode.isActiveNow(cal)) return true
+    return schedules.any { it.strictMode && it.isActiveNow(cal) }
+  }
+
+  /**
+   * Returns a human-readable reason if `pkg` is currently blocked by manual rules,
+   * an active recurring Schedule, or active Sleep Mode (evaluated live against device clock).
+   */
+  fun getBlockReasonNow(pkg: String, cal: Calendar = Calendar.getInstance()): String? {
+    if (blockedPackages.contains(pkg)) return "Blocked by Kairo"
+    if (sleepMode.isActiveNow(cal) && sleepMode.blockedPackages.contains(pkg)) {
+      return "Blocked by Sleep Mode"
+    }
+    val activeSchedule = schedules.firstOrNull {
+      it.isActiveNow(cal) && it.blockedPackages.contains(pkg)
+    }
+    if (activeSchedule != null) {
+      return "Blocked by ${activeSchedule.name}"
+    }
+    return null
   }
 }
 
@@ -30,6 +108,7 @@ object KairoRulesStore {
   private const val KEY_RULES_JSON = "rules_json"
   private const val KEY_STRICT_UNTIL = "strict_until_ms"
   private const val KEY_SHORTS_BLOCKED_TODAY = "shorts_blocked_today"
+  private const val KEY_PASS_PREFIX = "temp_pass_"
 
   fun saveRulesJson(context: Context, json: String) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -61,6 +140,20 @@ object KairoRulesStore {
       .getInt(KEY_SHORTS_BLOCKED_TODAY, 0)
   }
 
+  fun grantTemporaryPass(context: Context, pkg: String, durationMs: Long) {
+    val until = System.currentTimeMillis() + durationMs
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putLong(KEY_PASS_PREFIX + pkg, until)
+      .apply()
+  }
+
+  fun hasTemporaryPass(context: Context, pkg: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+    val until = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .getLong(KEY_PASS_PREFIX + pkg, 0L)
+    return until > nowMs
+  }
+
   fun loadRules(context: Context): KairoNativeRules {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     val raw = prefs.getString(KEY_RULES_JSON, null)
@@ -71,10 +164,22 @@ object KairoRulesStore {
 
     return try {
       val root = JSONObject(raw)
+
       val blocked = mutableSetOf<String>()
       val blockedArr = root.optJSONArray("blockedPackages")
       if (blockedArr != null) {
         for (i in 0 until blockedArr.length()) blocked.add(blockedArr.getString(i))
+      }
+
+      val dailyLimits = mutableMapOf<String, Int>()
+      val limitsObj = root.optJSONObject("dailyLimits")
+      if (limitsObj != null) {
+        val keys = limitsObj.keys()
+        while (keys.hasNext()) {
+          val k = keys.next()
+          val limit = limitsObj.optInt(k, 0)
+          if (limit > 0) dailyLimits[k] = limit
+        }
       }
 
       val pausePkgs = mutableSetOf<String>()
@@ -96,11 +201,55 @@ object KairoRulesStore {
         }
       }
 
+      val scheduleList = mutableListOf<NativeScheduleRule>()
+      val schedArr = root.optJSONArray("schedules")
+      if (schedArr != null) {
+        for (i in 0 until schedArr.length()) {
+          val obj = schedArr.optJSONObject(i) ?: continue
+          val daysSet = mutableSetOf<Int>()
+          val dArr = obj.optJSONArray("days")
+          if (dArr != null) {
+            for (j in 0 until dArr.length()) daysSet.add(dArr.getInt(j))
+          }
+          val pkgSet = mutableSetOf<String>()
+          val pArr = obj.optJSONArray("blockedPackages")
+          if (pArr != null) {
+            for (j in 0 until pArr.length()) pkgSet.add(pArr.getString(j))
+          }
+          scheduleList.add(
+            NativeScheduleRule(
+              name = obj.optString("name", "Focus Schedule"),
+              days = daysSet,
+              startMinutes = obj.optInt("startMinutes", 0),
+              endMinutes = obj.optInt("endMinutes", 0),
+              enabled = obj.optBoolean("enabled", false),
+              strictMode = obj.optBoolean("strictMode", false),
+              blockedPackages = pkgSet
+            )
+          )
+        }
+      }
+
+      val sleepObj = root.optJSONObject("sleepMode")
+      val sleepPkgs = mutableSetOf<String>()
+      val sleepPkgArr = sleepObj?.optJSONArray("blockedPackages")
+      if (sleepPkgArr != null) {
+        for (i in 0 until sleepPkgArr.length()) sleepPkgs.add(sleepPkgArr.getString(i))
+      }
+      val sleepRule = NativeSleepModeRule(
+        enabled = sleepObj?.optBoolean("enabled", false) ?: false,
+        bedtimeMinutes = sleepObj?.optInt("bedtimeMinutes", 23 * 60) ?: (23 * 60),
+        wakeMinutes = sleepObj?.optInt("wakeMinutes", 7 * 60) ?: (7 * 60),
+        strictLock = sleepObj?.optBoolean("strictLock", false) ?: false,
+        blockedPackages = sleepPkgs
+      )
+
       val jsonStrictUntil = strict?.optLong("activeUntilTimestamp", 0L) ?: 0L
       val effectiveStrictUntil = maxOf(strictUntil, jsonStrictUntil)
 
       KairoNativeRules(
         blockedPackages = blocked,
+        dailyLimits = dailyLimits,
         mindfulPausePackages = pausePkgs,
         mindfulPauseEnabled = pause?.optBoolean("enabled", true) ?: true,
         mindfulPauseSeconds = pause?.optInt("durationSeconds", 10) ?: 10,
@@ -110,12 +259,18 @@ object KairoRulesStore {
         blockInstagramReels = shortForm?.optBoolean("instagramReels", false) ?: false,
         blockTiktok = shortForm?.optBoolean("tiktok", false) ?: false,
         blockSnapchatSpotlight = shortForm?.optBoolean("snapchatSpotlight", false) ?: false,
+        blockRedditFeed = shortForm?.optBoolean("redditFeed", false) ?: false,
+        blockXFeed = shortForm?.optBoolean("xFeed", false) ?: false,
         youtubeStudyModeEnabled = study?.optBoolean("enabled", false) ?: false,
+        youtubeBlockHomeFeed = study?.optBoolean("blockHomeFeed", false) ?: false,
         youtubeBlockComments = study?.optBoolean("blockComments", false) ?: false,
+        youtubeBlockRecommendations = study?.optBoolean("blockRecommendations", false) ?: false,
         youtubeWhitelistedChannels = whitelist,
         strictPreventUninstall = strict?.optBoolean("preventUninstall", true) ?: true,
         strictBlockSettings = strict?.optBoolean("blockDeviceSettings", true) ?: true,
-        strictLockedUntilMs = effectiveStrictUntil
+        strictLockedUntilMs = effectiveStrictUntil,
+        schedules = scheduleList,
+        sleepMode = sleepRule
       )
     } catch (_: Exception) {
       KairoNativeRules(strictLockedUntilMs = strictUntil)

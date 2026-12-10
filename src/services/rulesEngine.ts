@@ -189,6 +189,29 @@ export function buildNativeBlockerPayload(params: {
     }
   }
 
+  const nativeSchedules = params.schedules.map((sc) => ({
+    id: sc.id,
+    name: sc.name,
+    days: sc.days,
+    startMinutes: sc.startMinutes,
+    endMinutes: sc.endMinutes,
+    enabled: sc.enabled,
+    strictMode: sc.strictMode,
+    blockedPackages: sc.blockedAppIds
+      .map((id) => appById.get(id)?.packageName)
+      .filter((pkg): pkg is string => Boolean(pkg)),
+  }));
+
+  const nativeSleepMode = {
+    enabled: params.sleepMode.enabled,
+    bedtimeMinutes: params.sleepMode.bedtimeMinutes,
+    wakeMinutes: params.sleepMode.wakeMinutes,
+    strictLock: params.sleepMode.strictLock,
+    blockedPackages: params.sleepMode.blockedAppIds
+      .map((id) => appById.get(id)?.packageName)
+      .filter((pkg): pkg is string => Boolean(pkg)),
+  };
+
   return {
     blockedPackages: Array.from(blockedPackages),
     dailyLimits,
@@ -198,6 +221,8 @@ export function buildNativeBlockerPayload(params: {
     youtubeStudyMode: params.youtubeStudyMode,
     strictMode: params.strictMode,
     sleepModeActive: sleepActive,
+    sleepMode: nativeSleepMode,
+    schedules: nativeSchedules,
     activeScheduleNames: activeSchedules.map((s) => s.name),
   };
 }

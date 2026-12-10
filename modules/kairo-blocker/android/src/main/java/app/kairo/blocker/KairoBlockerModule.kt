@@ -195,17 +195,38 @@ class KairoBlockerModule : Module() {
     val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end) ?: emptyList()
 
     val perApp = mutableMapOf<String, Int>()
-    var totalMs = 0L
     for (stat in stats) {
       if (stat.totalTimeInForeground > 0) {
-        totalMs += stat.totalTimeInForeground
-        perApp[stat.packageName] = (stat.totalTimeInForeground / 60000L).toInt()
+        val mins = (stat.totalTimeInForeground / 60000L).toInt()
+        perApp[stat.packageName] = maxOf(perApp[stat.packageName] ?: 0, mins)
       }
+    }
+    val totalMinutes = perApp.values.sum()
+
+    // Count actual screen unlocks / foreground launches via UsageEvents
+    var pickups = 0
+    try {
+      val events = usm.queryEvents(start, end)
+      val event = android.app.usage.UsageEvents.Event()
+      while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        val isInteractive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          event.eventType == android.app.usage.UsageEvents.Event.SCREEN_INTERACTIVE
+        } else {
+          @Suppress("DEPRECATION")
+          event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+        }
+        if (isInteractive) {
+          pickups++
+        }
+      }
+    } catch (_: Exception) {
+      pickups = perApp.size
     }
 
     return mapOf(
-      "totalScreenMinutes" to (totalMs / 60000L).toInt(),
-      "pickups" to stats.size,
+      "totalScreenMinutes" to totalMinutes,
+      "pickups" to pickups,
       "shortsBlocked" to KairoRulesStore.getShortsBlockedCount(context),
       "perAppMinutes" to perApp
     )

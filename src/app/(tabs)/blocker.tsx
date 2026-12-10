@@ -77,6 +77,7 @@ export default function BlockerScreen() {
   const updateStrictMode = useKairoStore((s) => s.updateStrictMode);
   const updateSleepMode = useKairoStore((s) => s.updateSleepMode);
   const toggleSleepModeApp = useKairoStore((s) => s.toggleSleepModeApp);
+  const toggleScheduleApp = useKairoStore((s) => s.toggleScheduleApp);
   const refreshPermissions = useKairoStore((s) => s.refreshPermissions);
   const syncNativeUsageStats = useKairoStore((s) => s.syncNativeUsageStats);
   const loadInstalledApps = useKairoStore((s) => s.loadInstalledApps);
@@ -126,9 +127,20 @@ export default function BlockerScreen() {
       toggleAppBlocked(appId);
       return;
     }
-    // If blocked ONLY by Sleep Mode, remove it from Sleep Mode's list so it unblocks immediately
     if (reasons.length === 1 && reasons[0] === 'Sleep Mode') {
       toggleSleepModeApp(appId);
+      return;
+    }
+    if (reasons.length === 1 && reasons[0] === 'Daily Limit') {
+      const app = apps.find((a) => a.id === appId);
+      if (app) {
+        setAppDailyLimit(appId, app.usedMinutesToday + 15);
+      }
+      return;
+    }
+    const matchingSchedule = activeSchedules.find((sc) => reasons.includes(sc.name));
+    if (reasons.length === 1 && matchingSchedule) {
+      toggleScheduleApp(matchingSchedule.id, appId);
       return;
     }
     toggleAppBlocked(appId);

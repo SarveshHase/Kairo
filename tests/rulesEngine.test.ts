@@ -226,5 +226,96 @@ describe('Kairo Rules Engine', () => {
     });
     expect(whenSleepOff.isEffectivelyBlocked).toBe(false);
     expect(whenSleepOff.reasons).toEqual([]);
+
+    const duringFocus = getAppEffectiveBlockStatus({
+      app,
+      schedules: [],
+      sleepMode: { ...sleep, enabled: false },
+      isFocusSessionRunning: true,
+      now: new Date('2026-12-11T10:00:00'),
+    });
+    expect(duringFocus.isEffectivelyBlocked).toBe(true);
+    expect(duringFocus.reasons).toEqual(['Focus Session']);
+  });
+
+  test('includes resolved package names for native background schedules and sleep mode', () => {
+    const apps: AppBlockRule[] = [
+      {
+        id: 'app-ig',
+        packageName: 'com.instagram.android',
+        displayName: 'Instagram',
+        category: 'social',
+        dailyLimitMinutes: 25,
+        usedMinutesToday: 10,
+        isBlocked: false,
+        enableMindfulPause: true,
+      },
+    ];
+    const schedules: ScheduleRule[] = [
+      {
+        id: 'sc-1',
+        name: 'Deep Study',
+        days: [1, 2, 3, 4, 5],
+        startMinutes: 9 * 60,
+        endMinutes: 12 * 60,
+        enabled: true,
+        strictMode: true,
+        blockedAppIds: ['app-ig'],
+      },
+    ];
+    const sleepMode: SleepModeConfig = {
+      enabled: true,
+      bedtimeMinutes: 23 * 60,
+      wakeMinutes: 7 * 60,
+      autoAmberTheme: true,
+      strictLock: true,
+      windDownMinutes: 30,
+      blockedAppIds: ['app-ig'],
+    };
+
+    const payload = buildNativeBlockerPayload({
+      apps,
+      schedules,
+      sleepMode,
+      shortForm: {
+        youtubeShorts: true,
+        instagramReels: true,
+        tiktok: true,
+        snapchatSpotlight: false,
+        redditFeed: true,
+        xFeed: true,
+      },
+      youtubeStudyMode: {
+        enabled: true,
+        blockHomeFeed: true,
+        blockComments: true,
+        blockRecommendations: true,
+        blockShorts: true,
+        whitelistedChannels: ['3Blue1Brown'],
+      },
+      mindfulPause: {
+        enabled: true,
+        durationSeconds: 10,
+        breathingPrompt: true,
+        customMessage: 'Pause',
+        breakReminderIntervalMinutes: 30,
+      },
+      strictMode: {
+        enabled: false,
+        preventUninstall: true,
+        blockDeviceSettings: true,
+        allowEmergencyBreak: false,
+        emergencyCooldownSeconds: 120,
+        activeUntilTimestamp: null,
+      },
+      isFocusSessionRunning: false,
+      now: new Date('2026-12-11T15:00:00'),
+    });
+
+    expect(payload.dailyLimits['com.instagram.android']).toBe(25);
+    expect(payload.schedules[0].blockedPackages).toEqual(['com.instagram.android']);
+    expect(payload.sleepMode.blockedPackages).toEqual(['com.instagram.android']);
+    expect(payload.shortForm.redditFeed).toBe(true);
+    expect(payload.shortForm.xFeed).toBe(true);
   });
 });

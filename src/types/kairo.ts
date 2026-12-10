@@ -109,6 +109,25 @@ export interface NativePermissionsStatus {
   iosFamilyControls: boolean;
 }
 
+export interface NativeSchedulePayload {
+  id: string;
+  name: string;
+  days: number[];
+  startMinutes: number;
+  endMinutes: number;
+  enabled: boolean;
+  strictMode: boolean;
+  blockedPackages: string[];
+}
+
+export interface NativeSleepModePayload {
+  enabled: boolean;
+  bedtimeMinutes: number;
+  wakeMinutes: number;
+  strictLock: boolean;
+  blockedPackages: string[];
+}
+
 export interface NativeBlockerPayload {
   blockedPackages: string[];
   dailyLimits: Record<string, number>;
@@ -118,5 +137,7 @@ export interface NativeBlockerPayload {
   youtubeStudyMode: YoutubeStudyMode;
   strictMode: StrictModeConfig;
   sleepModeActive: boolean;
+  sleepMode: NativeSleepModePayload;
+  schedules: NativeSchedulePayload[];
   activeScheduleNames: string[];
 }

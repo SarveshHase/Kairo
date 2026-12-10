@@ -235,6 +235,7 @@ interface KairoStore extends PersistedSlice {
 
   // Schedules & Sleep Mode
   toggleSchedule: (id: string) => void;
+  toggleScheduleStrict: (id: string) => void;
   toggleScheduleApp: (scheduleId: string, appId: string) => void;
   addSchedule: (schedule: Omit<ScheduleRule, 'id'>) => void;
   deleteSchedule: (id: string) => void;
@@ -607,6 +608,15 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
   toggleSchedule: (id) => {
     set((s) => ({
       schedules: s.schedules.map((sc) => (sc.id === id ? { ...sc, enabled: !sc.enabled } : sc)),
+    }));
+    persistAndSyncNow(get);
+  },
+
+  toggleScheduleStrict: (id) => {
+    set((s) => ({
+      schedules: s.schedules.map((sc) =>
+        sc.id === id ? { ...sc, strictMode: !sc.strictMode } : sc
+      ),
     }));
     persistAndSyncNow(get);
   },

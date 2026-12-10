@@ -25,6 +25,7 @@ export default function SchedulesScreen() {
   const apps = useKairoStore((s) => s.apps);
 
   const toggleSchedule = useKairoStore((s) => s.toggleSchedule);
+  const toggleScheduleStrict = useKairoStore((s) => s.toggleScheduleStrict);
   const toggleScheduleApp = useKairoStore((s) => s.toggleScheduleApp);
   const addSchedule = useKairoStore((s) => s.addSchedule);
   const deleteSchedule = useKairoStore((s) => s.deleteSchedule);
@@ -208,7 +209,12 @@ export default function SchedulesScreen() {
           subtitle="Unlimited automated study, work, and lecture routines"
           right={
             <Pressable
-              onPress={() => setComposerOpen((prev) => !prev)}
+              onPress={() => {
+                if (!composerOpen) {
+                  setDraftAppIds(apps.map((a) => a.id));
+                }
+                setComposerOpen((prev) => !prev);
+              }}
               style={[styles.newBtn, { backgroundColor: theme.colors.accentSoft }]}>
               <Plus size={15} color={theme.colors.accent} />
               <Text style={[styles.newBtnText, { color: theme.colors.accent }]}>
@@ -335,7 +341,12 @@ export default function SchedulesScreen() {
                         {sc.name}
                       </Text>
                       {active ? <Chip label="Active" selected tone="success" /> : null}
-                      {sc.strictMode ? <Chip label="Strict" selected tone="danger" /> : null}
+                      <Chip
+                        label={sc.strictMode ? 'Strict' : 'Normal'}
+                        selected={sc.strictMode}
+                        tone="danger"
+                        onPress={() => toggleScheduleStrict(sc.id)}
+                      />
                     </View>
                     <Text style={[styles.scheduleTime, { color: theme.colors.textSecondary }]}>
                       {formatTimeOfDay(sc.startMinutes)} – {formatTimeOfDay(sc.endMinutes)}
