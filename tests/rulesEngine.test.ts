@@ -317,5 +317,49 @@ describe('Kairo Rules Engine', () => {
     expect(payload.sleepMode.blockedPackages).toEqual(['com.instagram.android']);
     expect(payload.shortForm.redditFeed).toBe(true);
     expect(payload.shortForm.xFeed).toBe(true);
+    expect(payload.focusSessionUntilMs).toBe(null);
+
+    const activeEnd = Date.now() + 25 * 60 * 1000;
+    const activePayload = buildNativeBlockerPayload({
+      apps,
+      schedules,
+      sleepMode,
+      shortForm: {
+        youtubeShorts: true,
+        instagramReels: true,
+        tiktok: true,
+        snapchatSpotlight: false,
+        redditFeed: true,
+        xFeed: true,
+      },
+      youtubeStudyMode: {
+        enabled: true,
+        blockHomeFeed: true,
+        blockComments: true,
+        blockRecommendations: true,
+        blockShorts: true,
+        whitelistedChannels: ['3Blue1Brown'],
+      },
+      mindfulPause: {
+        enabled: true,
+        durationSeconds: 10,
+        breathingPrompt: true,
+        customMessage: 'Pause',
+        breakReminderIntervalMinutes: 30,
+      },
+      strictMode: {
+        enabled: true,
+        preventUninstall: true,
+        blockDeviceSettings: true,
+        allowEmergencyBreak: false,
+        emergencyCooldownSeconds: 120,
+        activeUntilTimestamp: activeEnd,
+      },
+      isFocusSessionRunning: true,
+      focusSessionUntilMs: activeEnd,
+      now: new Date('2026-12-11T15:00:00'),
+    });
+    expect(activePayload.focusSessionUntilMs).toBe(activeEnd);
+    expect(activePayload.focusBlockedPackages).toEqual(['com.instagram.android']);
   });
 });

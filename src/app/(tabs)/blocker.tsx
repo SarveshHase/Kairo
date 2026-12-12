@@ -52,6 +52,7 @@ export default function BlockerScreen() {
   const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerFilter, setPickerFilter] = useState<'all' | 'user' | 'system'>('all');
 
   const apps = useKairoStore((s) => s.apps);
   const installedApps = useKairoStore((s) => s.installedApps);
@@ -91,13 +92,16 @@ export default function BlockerScreen() {
 
   const filteredInstalledApps = useMemo(() => {
     const q = pickerQuery.trim().toLowerCase();
-    if (!q) return installedApps;
-    return installedApps.filter(
-      (a) =>
+    return installedApps.filter((a) => {
+      if (pickerFilter === 'system' && !a.isSystemApp) return false;
+      if (pickerFilter === 'user' && a.isSystemApp) return false;
+      if (!q) return true;
+      return (
         a.displayName.toLowerCase().includes(q) ||
         a.packageName.toLowerCase().includes(q)
-    );
-  }, [installedApps, pickerQuery]);
+      );
+    });
+  }, [installedApps, pickerQuery, pickerFilter]);
 
   const handleOpenInstalledPicker = async () => {
     setAppPickerOpen(true);
@@ -659,12 +663,35 @@ export default function BlockerScreen() {
               { backgroundColor: theme.colors.bg, borderColor: theme.colors.border },
             ]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-                Installed Apps
-              </Text>
+              <View>
+                <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+                  Installed & System Apps
+                </Text>
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                  Includes Play Store, Contacts, Phone & more (emergency calls stay accessible)
+                </Text>
+              </View>
               <Pressable onPress={() => setAppPickerOpen(false)}>
                 <X size={20} color={theme.colors.text} />
               </Pressable>
+            </View>
+
+            <View style={styles.chipsWrap}>
+              <Chip
+                label="All"
+                selected={pickerFilter === 'all'}
+                onPress={() => setPickerFilter('all')}
+              />
+              <Chip
+                label="User Apps"
+                selected={pickerFilter === 'user'}
+                onPress={() => setPickerFilter('user')}
+              />
+              <Chip
+                label="System Apps"
+                selected={pickerFilter === 'system'}
+                onPress={() => setPickerFilter('system')}
+              />
             </View>
 
             <View
@@ -698,41 +725,66 @@ export default function BlockerScreen() {
                   </Text>
                 ) : (
                   filteredInstalledApps.map((item) => {
-                    const alreadyAdded = apps.some((a) => a.packageName === item.packageName);
+                    const existing = apps.find((a) => a.packageName === item.packageName);
+                    const isAlreadyBlocked = existing?.isBlocked ?? false;
                     return (
-                      <Pressable
+                      <View
                         key={item.packageName}
-                        onPress={() => {
-                          if (!alreadyAdded) {
-                            addCustomApp(item.displayName, item.packageName, 0, item.category);
-                          }
-                        }}
                         style={[
                           styles.pickerItem,
                           {
                             backgroundColor: theme.colors.surface,
-                            borderColor: alreadyAdded
-                              ? theme.colors.success
-                              : theme.colors.border,
+                            borderColor: isAlreadyBlocked
+                              ? theme.colors.danger
+                              : existing
+                                ? theme.colors.success
+                                : theme.colors.border,
                           },
                         ]}>
                         <View style={{ flex: 1 }}>
                           <Text style={[styles.appName, { color: theme.colors.text }]}>
-                            {item.displayName}
+                            {item.displayName}{' '}
+                            {item.isSystemApp ? (
+                              <Text style={{ color: theme.colors.warning, fontSize: 11 }}>
+                                [System]
+                              </Text>
+                            ) : null}
                           </Text>
                           <Text style={[styles.appPkg, { color: theme.colors.textMuted }]}>
                             {item.packageName}
                           </Text>
                         </View>
-                        <Text
-                          style={{
-                            color: alreadyAdded ? theme.colors.success : theme.colors.accent,
-                            fontWeight: '700',
-                            fontSize: 13,
-                          }}>
-                          {alreadyAdded ? 'Added' : '+ Add'}
-                        </Text>
-                      </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            if (existing) {
+                              toggleAppBlocked(existing.id);
+                            } else {
+                              addCustomApp(item.displayName, item.packageName, 0, item.category, true);
+                            }
+                          }}
+                          style={[
+                            styles.blockPill,
+                            {
+                              backgroundColor: isAlreadyBlocked
+                                ? theme.colors.dangerSoft
+                                : theme.colors.accentSoft,
+                              borderColor: isAlreadyBlocked
+                                ? theme.colors.danger
+                                : theme.colors.accent,
+                            },
+                          ]}>
+                          <Text
+                            style={{
+                              color: isAlreadyBlocked
+                                ? theme.colors.danger
+                                : theme.colors.accent,
+                              fontWeight: '700',
+                              fontSize: 12,
+                            }}>
+                            {isAlreadyBlocked ? 'Blocked' : '+ Block'}
+                          </Text>
+                        </Pressable>
+                      </View>
                     );
                   })
                 )}

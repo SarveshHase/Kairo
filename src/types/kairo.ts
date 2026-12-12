@@ -128,6 +128,20 @@ export interface NativeSleepModePayload {
   blockedPackages: string[];
 }
 
+export interface ActiveTimerState {
+  isRunning: boolean;
+  isPaused: boolean;
+  mode: FocusMode;
+  isBreakPhase: boolean;
+  tag: string;
+  strictMode: boolean;
+  startedAtMs: number;
+  endTimestampMs: number | null;
+  pausedRemainingSeconds: number | null;
+  targetSeconds: number;
+  stopwatchAccumulatedSeconds: number;
+}
+
 export interface NativeBlockerPayload {
   blockedPackages: string[];
   dailyLimits: Record<string, number>;
@@ -140,4 +154,6 @@ export interface NativeBlockerPayload {
   sleepMode: NativeSleepModePayload;
   schedules: NativeSchedulePayload[];
   activeScheduleNames: string[];
+  focusSessionUntilMs: number | null;
+  focusBlockedPackages: string[];
 }

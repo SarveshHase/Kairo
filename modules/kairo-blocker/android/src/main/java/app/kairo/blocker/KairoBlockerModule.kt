@@ -79,22 +79,60 @@ class KairoBlockerModule : Module() {
 
     AsyncFunction("getInstalledApps") {
       val pm = ctx.packageManager
+      val byPkg = linkedMapOf<String, Map<String, Any>>()
+
+      // 1. All launchable user + system apps (includes Play Store, Contacts, Phone, Messages, Chrome, Gallery, etc.)
       val launchIntent = Intent(Intent.ACTION_MAIN, null).apply {
         addCategory(Intent.CATEGORY_LAUNCHER)
       }
       val resolved = pm.queryIntentActivities(launchIntent, 0)
-      resolved
-        .filter { it.activityInfo.packageName != ctx.packageName }
-        .map { info ->
-          val appInfo = info.activityInfo.applicationInfo
-          mapOf(
-            "packageName" to info.activityInfo.packageName,
+      for (info in resolved) {
+        val pkg = info.activityInfo.packageName
+        if (pkg == ctx.packageName) continue
+        val appInfo = info.activityInfo.applicationInfo
+        val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        byPkg[pkg] = mapOf(
+          "packageName" to pkg,
+          "displayName" to pm.getApplicationLabel(appInfo).toString(),
+          "category" to classifyCategory(appInfo),
+          "isSystemApp" to isSystem
+        )
+      }
+
+      // 2. Also ensure common blockable system apps without standard launcher entries are listed
+      val notableSystemPkgs = setOf(
+        "com.android.vending",
+        "com.google.android.contacts",
+        "com.android.contacts",
+        "com.samsung.android.app.contacts",
+        "com.google.android.dialer",
+        "com.android.dialer",
+        "com.samsung.android.dialer",
+        "com.google.android.apps.messaging",
+        "com.android.mms",
+        "com.samsung.android.messaging",
+        "com.android.chrome",
+        "com.sec.android.app.sbrowser",
+        "com.android.settings",
+        "com.google.android.apps.photos",
+        "com.sec.android.gallery3d"
+      )
+      for (pkg in notableSystemPkgs) {
+        if (byPkg.containsKey(pkg)) continue
+        try {
+          val appInfo = pm.getApplicationInfo(pkg, 0)
+          byPkg[pkg] = mapOf(
+            "packageName" to pkg,
             "displayName" to pm.getApplicationLabel(appInfo).toString(),
-            "category" to classifyCategory(appInfo)
+            "category" to "other",
+            "isSystemApp" to true
           )
+        } catch (_: Exception) {
+          // Package not installed on this device
         }
-        .distinctBy { it["packageName"] }
-        .sortedBy { it["displayName"] as String }
+      }
+
+      byPkg.values.sortedBy { (it["displayName"] as String).lowercase() }
     }
 
     AsyncFunction("getDailyUsageStats") { _: String ->

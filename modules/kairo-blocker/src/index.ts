@@ -5,6 +5,7 @@ export interface InstalledAppInfo {
   packageName: string;
   displayName: string;
   category: 'social' | 'video' | 'games' | 'messaging' | 'shopping' | 'other';
+  isSystemApp?: boolean;
 }
 
 export interface NativeDailyUsage {

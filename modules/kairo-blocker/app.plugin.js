@@ -10,7 +10,7 @@ const APP_GROUP_ID = 'group.app.kairo.focus';
 
 const ACCESSIBILITY_XML = `<?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewSelected|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
@@ -148,6 +148,28 @@ function withKairoAndroidManifest(config) {
       });
     }
 
+    const hasBoot = app.receiver.some(
+      (r) => r.$?.['android:name'] === 'app.kairo.blocker.KairoBootReceiver'
+    );
+    if (!hasBoot) {
+      app.receiver.push({
+        $: {
+          'android:name': 'app.kairo.blocker.KairoBootReceiver',
+          'android:exported': 'true',
+          'android:directBootAware': 'true',
+        },
+        'intent-filter': [
+          {
+            action: [
+              { $: { 'android:name': 'android.intent.action.BOOT_COMPLETED' } },
+              { $: { 'android:name': 'android.intent.action.LOCKED_BOOT_COMPLETED' } },
+              { $: { 'android:name': 'android.intent.action.MY_PACKAGE_REPLACED' } },
+            ],
+          },
+        ],
+      });
+    }
+
     return modConfig;
   });
 }
@@ -160,7 +182,6 @@ function withKairoIosEntitlements(config) {
     }
     modConfig.modResults['com.apple.security.application-groups'] = groups;
 
-    // Enable Apple Family Controls entitlement when building with an approved Apple Dev profile
     if (process.env.KAIRO_ENABLE_FAMILY_CONTROLS === '1') {
       modConfig.modResults['com.apple.developer.family-controls'] = true;
     }

@@ -140,6 +140,7 @@ export function buildNativeBlockerPayload(params: {
   mindfulPause: MindfulPauseConfig;
   strictMode: StrictModeConfig;
   isFocusSessionRunning: boolean;
+  focusSessionUntilMs?: number | null;
   now?: Date;
 }): NativeBlockerPayload {
   const now = params.now ?? new Date();
@@ -224,6 +225,10 @@ export function buildNativeBlockerPayload(params: {
     sleepMode: nativeSleepMode,
     schedules: nativeSchedules,
     activeScheduleNames: activeSchedules.map((s) => s.name),
+    focusSessionUntilMs: params.isFocusSessionRunning
+      ? (params.focusSessionUntilMs ?? null)
+      : null,
+    focusBlockedPackages: params.apps.map((a) => a.packageName),
   };
 }
 

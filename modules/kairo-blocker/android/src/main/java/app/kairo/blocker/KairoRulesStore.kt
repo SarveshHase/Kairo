@@ -6,7 +6,7 @@ import java.util.Calendar
 
 data class NativeScheduleRule(
   val name: String,
-  val days: Set<Int>, // 0 = Sun .. 6 = Sat
+  val days: Set<Int>,
   val startMinutes: Int,
   val endMinutes: Int,
   val enabled: Boolean,
@@ -16,7 +16,7 @@ data class NativeScheduleRule(
   fun isActiveNow(cal: Calendar = Calendar.getInstance()): Boolean {
     if (!enabled) return false
     val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-    val today = cal.get(Calendar.DAY_OF_WEEK) - 1 // Calendar.SUNDAY = 1 -> 0
+    val today = cal.get(Calendar.DAY_OF_WEEK) - 1
 
     return if (startMinutes < endMinutes) {
       days.contains(today) && currentMinutes in startMinutes until endMinutes
@@ -74,6 +74,8 @@ data class KairoNativeRules(
   val strictPreventUninstall: Boolean = true,
   val strictBlockSettings: Boolean = true,
   val strictLockedUntilMs: Long = 0L,
+  val focusSessionUntilMs: Long = 0L,
+  val focusBlockedPackages: Set<String> = emptySet(),
   val schedules: List<NativeScheduleRule> = emptyList(),
   val sleepMode: NativeSleepModeRule = NativeSleepModeRule()
 ) {
@@ -86,10 +88,17 @@ data class KairoNativeRules(
 
   /**
    * Returns a human-readable reason if `pkg` is currently blocked by manual rules,
-   * an active recurring Schedule, or active Sleep Mode (evaluated live against device clock).
+   * an active Focus Session (persisted across reboots!), an active Schedule, or Sleep Mode.
    */
-  fun getBlockReasonNow(pkg: String, cal: Calendar = Calendar.getInstance()): String? {
+  fun getBlockReasonNow(
+    pkg: String,
+    cal: Calendar = Calendar.getInstance(),
+    nowMs: Long = System.currentTimeMillis()
+  ): String? {
     if (blockedPackages.contains(pkg)) return "Blocked by Kairo"
+    if (focusSessionUntilMs > nowMs && focusBlockedPackages.contains(pkg)) {
+      return "Blocked during Focus Session"
+    }
     if (sleepMode.isActiveNow(cal) && sleepMode.blockedPackages.contains(pkg)) {
       return "Blocked by Sleep Mode"
     }
@@ -188,6 +197,13 @@ object KairoRulesStore {
         for (i in 0 until pauseArr.length()) pausePkgs.add(pauseArr.getString(i))
       }
 
+      val focusBlocked = mutableSetOf<String>()
+      val focusArr = root.optJSONArray("focusBlockedPackages")
+      if (focusArr != null) {
+        for (i in 0 until focusArr.length()) focusBlocked.add(focusArr.getString(i))
+      }
+      val focusSessionUntilMs = root.optLong("focusSessionUntilMs", 0L)
+
       val shortForm = root.optJSONObject("shortForm")
       val pause = root.optJSONObject("mindfulPause")
       val study = root.optJSONObject("youtubeStudyMode")
@@ -269,6 +285,8 @@ object KairoRulesStore {
         strictPreventUninstall = strict?.optBoolean("preventUninstall", true) ?: true,
         strictBlockSettings = strict?.optBoolean("blockDeviceSettings", true) ?: true,
         strictLockedUntilMs = effectiveStrictUntil,
+        focusSessionUntilMs = focusSessionUntilMs,
+        focusBlockedPackages = focusBlocked,
         schedules = scheduleList,
         sleepMode = sleepRule
       )

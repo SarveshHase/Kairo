@@ -3,6 +3,7 @@ import { KairoBlocker, type InstalledAppInfo } from '@kairo/blocker';
 import { buildNativeBlockerPayload, toDateKey } from '@/services/rulesEngine';
 import { kairoStorage } from '@/services/storage';
 import type {
+  ActiveTimerState,
   AppBlockRule,
   AppCategory,
   DailyUsagePoint,
@@ -188,6 +189,7 @@ interface PersistedSlice {
   pomodoroBreakMinutes: number;
   countdownMinutes: number;
   focusTag: string;
+  activeTimer: ActiveTimerState | null;
 }
 
 interface KairoStore extends PersistedSlice {
@@ -217,7 +219,8 @@ interface KairoStore extends PersistedSlice {
     displayName: string,
     packageName: string,
     dailyLimitMinutes: number,
-    category?: AppCategory
+    category?: AppCategory,
+    startBlocked?: boolean
   ) => void;
   removeApp: (appId: string) => void;
 
@@ -242,8 +245,18 @@ interface KairoStore extends PersistedSlice {
   updateSleepMode: (patch: Partial<SleepModeConfig>) => void;
   toggleSleepModeApp: (appId: string) => void;
 
-  // Focus timer & sessions
+  // Focus timer & sessions (persisted across app kills & phone reboots!)
   setFocusRunning: (running: boolean, mode?: FocusMode) => void;
+  startTimerSession: (params: {
+    mode: FocusMode;
+    targetSeconds: number;
+    tag: string;
+    strictMode: boolean;
+  }) => void;
+  pauseTimerSession: () => void;
+  resumeTimerSession: () => void;
+  advanceToPomodoroBreak: (breakSeconds: number) => void;
+  clearActiveTimer: () => void;
   setFocusConfig: (patch: {
     pomodoroWorkMinutes?: number;
     pomodoroBreakMinutes?: number;
@@ -315,6 +328,7 @@ const initialPersistedState = (): PersistedSlice => ({
   pomodoroBreakMinutes: 5,
   countdownMinutes: 45,
   focusTag: 'Deep Work',
+  activeTimer: null,
 });
 
 function pickPersisted(state: KairoStore): PersistedSlice {
@@ -335,6 +349,7 @@ function pickPersisted(state: KairoStore): PersistedSlice {
     pomodoroBreakMinutes: state.pomodoroBreakMinutes,
     countdownMinutes: state.countdownMinutes,
     focusTag: state.focusTag,
+    activeTimer: state.activeTimer,
   };
 }
 
@@ -371,11 +386,53 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       const raw = await kairoStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedSlice>;
+        const restoredTimer = parsed.activeTimer ?? null;
+        const now = Date.now();
+        let resumedRunning = false;
+        let finalTimer = restoredTimer;
+
+        if (restoredTimer && restoredTimer.isRunning && !restoredTimer.isPaused) {
+          if (restoredTimer.mode === 'stopwatch') {
+            resumedRunning = true;
+          } else if (restoredTimer.endTimestampMs && restoredTimer.endTimestampMs > now) {
+            resumedRunning = true;
+          } else if (restoredTimer.endTimestampMs && restoredTimer.endTimestampMs <= now) {
+            // Timer finished while phone was powered off or app was closed!
+            finalTimer = null;
+            resumedRunning = false;
+          }
+        }
+
         set((prev) => ({
           ...prev,
           ...parsed,
+          activeTimer: finalTimer,
+          isFocusSessionRunning: resumedRunning && !(finalTimer?.isBreakPhase ?? false),
+          activeFocusMode: finalTimer?.mode ?? prev.activeFocusMode,
           hydrated: true,
         }));
+
+        // If a non-break focus session completed while the phone was powered off, credit it now!
+        if (
+          restoredTimer &&
+          restoredTimer.isRunning &&
+          !restoredTimer.isPaused &&
+          restoredTimer.mode !== 'stopwatch' &&
+          !restoredTimer.isBreakPhase &&
+          restoredTimer.endTimestampMs &&
+          restoredTimer.endTimestampMs <= now
+        ) {
+          get().recordFocusSession({
+            mode: restoredTimer.mode,
+            tag: restoredTimer.tag,
+            startedAt: restoredTimer.startedAtMs,
+            endedAt: restoredTimer.endTimestampMs,
+            durationSeconds: restoredTimer.targetSeconds,
+            completed: true,
+            strictMode: restoredTimer.strictMode,
+          });
+          get().clearStrictLock();
+        }
       } else {
         set({ hydrated: true });
       }
@@ -437,6 +494,13 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
 
   syncToNative: async () => {
     const s = get();
+    const activeEndMs =
+      s.activeTimer &&
+      s.activeTimer.isRunning &&
+      !s.activeTimer.isPaused &&
+      !s.activeTimer.isBreakPhase
+        ? s.activeTimer.endTimestampMs
+        : null;
     const payload = buildNativeBlockerPayload({
       apps: s.apps,
       schedules: s.schedules,
@@ -446,6 +510,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       mindfulPause: s.mindfulPause,
       strictMode: s.strictMode,
       isFocusSessionRunning: s.isFocusSessionRunning,
+      focusSessionUntilMs: activeEndMs,
     });
     await KairoBlocker.syncBlockingRules(payload);
   },
@@ -453,6 +518,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
   emergencyUnblockAll: async () => {
     set((s) => ({
       isFocusSessionRunning: false,
+      activeTimer: null,
       sleepMode: { ...s.sleepMode, enabled: false },
       schedules: s.schedules.map((sc) => ({ ...sc, enabled: false })),
       apps: s.apps.map((a) => ({ ...a, isBlocked: false })),
@@ -499,13 +565,27 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
     persistAndSyncNow(get);
   },
 
-  addCustomApp: (displayName, packageName, dailyLimitMinutes, category = 'other') => {
+  addCustomApp: (
+    displayName,
+    packageName,
+    dailyLimitMinutes,
+    category = 'other',
+    startBlocked = false
+  ) => {
     const cleanName = displayName.trim();
     const cleanPkg =
       packageName.trim() || `custom.${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
     if (!cleanName) return;
     set((s) => {
-      if (s.apps.some((a) => a.packageName === cleanPkg)) return s;
+      const existing = s.apps.find((a) => a.packageName === cleanPkg);
+      if (existing) {
+        if (startBlocked && !existing.isBlocked) {
+          return {
+            apps: s.apps.map((a) => (a.id === existing.id ? { ...a, isBlocked: true } : a)),
+          };
+        }
+        return s;
+      }
       const rule: AppBlockRule = {
         id: `app-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         packageName: cleanPkg,
@@ -513,7 +593,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
         category,
         dailyLimitMinutes: Math.max(0, dailyLimitMinutes),
         usedMinutesToday: 0,
-        isBlocked: false,
+        isBlocked: startBlocked,
         enableMindfulPause: false,
       };
       return { apps: [rule, ...s.apps] };
@@ -676,6 +756,114 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       isFocusSessionRunning,
       activeFocusMode: mode ?? s.activeFocusMode,
     }));
+    persistAndSyncNow(get);
+  },
+
+  startTimerSession: ({ mode, targetSeconds, tag, strictMode }) => {
+    const now = Date.now();
+    const endMs = mode === 'stopwatch' ? null : now + targetSeconds * 1000;
+    const timer: ActiveTimerState = {
+      isRunning: true,
+      isPaused: false,
+      mode,
+      isBreakPhase: false,
+      tag,
+      strictMode,
+      startedAtMs: now,
+      endTimestampMs: endMs,
+      pausedRemainingSeconds: null,
+      targetSeconds,
+      stopwatchAccumulatedSeconds: 0,
+    };
+    set({
+      activeTimer: timer,
+      isFocusSessionRunning: true,
+      activeFocusMode: mode,
+    });
+    if (strictMode && mode !== 'stopwatch') {
+      get().startStrictLock(targetSeconds);
+    } else {
+      persistAndSyncNow(get);
+    }
+  },
+
+  pauseTimerSession: () => {
+    const current = get().activeTimer;
+    if (!current || !current.isRunning) return;
+    const now = Date.now();
+    const pausedRemaining =
+      current.mode === 'stopwatch'
+        ? null
+        : current.endTimestampMs
+          ? Math.max(0, Math.ceil((current.endTimestampMs - now) / 1000))
+          : current.targetSeconds;
+    const stopwatchAcc =
+      current.mode === 'stopwatch'
+        ? current.stopwatchAccumulatedSeconds + Math.max(0, Math.floor((now - current.startedAtMs) / 1000))
+        : 0;
+
+    set({
+      activeTimer: {
+        ...current,
+        isRunning: false,
+        isPaused: true,
+        endTimestampMs: null,
+        pausedRemainingSeconds: pausedRemaining,
+        stopwatchAccumulatedSeconds: stopwatchAcc,
+      },
+      isFocusSessionRunning: false,
+    });
+    persistAndSyncNow(get);
+  },
+
+  resumeTimerSession: () => {
+    const current = get().activeTimer;
+    if (!current || !current.isPaused) return;
+    const now = Date.now();
+    const remaining = current.pausedRemainingSeconds ?? current.targetSeconds;
+    const endMs = current.mode === 'stopwatch' ? null : now + remaining * 1000;
+
+    set({
+      activeTimer: {
+        ...current,
+        isRunning: true,
+        isPaused: false,
+        startedAtMs: now,
+        endTimestampMs: endMs,
+        pausedRemainingSeconds: null,
+      },
+      isFocusSessionRunning: !current.isBreakPhase,
+    });
+    persistAndSyncNow(get);
+  },
+
+  advanceToPomodoroBreak: (breakSeconds) => {
+    const current = get().activeTimer;
+    const now = Date.now();
+    set({
+      activeTimer: {
+        isRunning: true,
+        isPaused: false,
+        mode: 'pomodoro',
+        isBreakPhase: true,
+        tag: current?.tag ?? get().focusTag,
+        strictMode: false,
+        startedAtMs: now,
+        endTimestampMs: now + breakSeconds * 1000,
+        pausedRemainingSeconds: null,
+        targetSeconds: breakSeconds,
+        stopwatchAccumulatedSeconds: 0,
+      },
+      isFocusSessionRunning: false,
+    });
+    persistAndSyncNow(get);
+  },
+
+  clearActiveTimer: () => {
+    set({
+      activeTimer: null,
+      isFocusSessionRunning: false,
+    });
     persistAndSyncNow(get);
   },
 
