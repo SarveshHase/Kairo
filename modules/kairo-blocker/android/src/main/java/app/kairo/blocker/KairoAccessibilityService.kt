@@ -12,26 +12,24 @@ import java.util.Calendar
 
 /**
  * KairoAccessibilityService enforces:
- * 1. Full app blocks (user apps + blockable system apps like Play Store, Contacts, Phone/Dialer, Chrome),
- *    live Schedules, live Sleep Mode, and reboot-persisted Focus Sessions — while ALWAYS keeping emergency calls safe.
+ * 1. Full app blocks (user + system apps), live Schedules, live Sleep Mode, and reboot-persisted Focus Sessions.
  * 2. Live daily app time limits via cached UsageStatsManager queries.
- * 3. Granular short-form blocking:
+ * 3. Granular short-form & feed blocking:
  *    - YouTube Shorts (Back)
- *    - Instagram Reels (visible bounds + selected-tab check; switches to Home tab ONLY when Home isn't already selected so it NEVER loops/reloads!)
- *    - TikTok (global + Asia + Lite package IDs)
+ *    - YouTube Study Mode (Litho + XML channel whitelist, fail-closed on watch pages, miniplayer auto-close, Home -> Search)
+ *    - Instagram Reels (visibility + bounds verified; switches to Home ONLY when Home isn't already selected)
+ *    - TikTok (global, Asia/EU `trill`, Lite `musically.go`)
  *    - Snapchat Spotlight (switches cleanly to Chat tab)
- *    - Reddit Home/Popular/Watch feeds (Compose-compatible detection; redirects to Search or Back)
- *    - X (Twitter) "For you" feed (checks parent TabView selection; switches to "Following")
- * 4. YouTube Study Mode:
- *    - Blocks Shorts, Comments, Home Feed (redirects to Search)
- *    - Enforces Channel Whitelist on active watch pages AND automatically closes non-whitelisted miniplayers!
- * 5. Strict Mode anti-tamper protection & Mindful Pause overlay with 5-minute pass handshake.
+ *    - Reddit Home/Popular/Watch feeds (Compose-compatible; redirects to Search or shields)
+ *    - X (Twitter) Home / For You feed (prefix/substring + parent selection detection; redirects to Search/Messages or shields)
+ * 4. Strict Mode anti-tamper & Mindful Pause overlay with 5-minute temporary pass handshake.
  */
 class KairoAccessibilityService : AccessibilityService() {
 
   private var lastRedirectMs = 0L
   private var lastBlockOverlayMs = 0L
   private var lastStudyRedirectMs = 0L
+  private var lastMiniplayerActionMs = 0L
   private var lastUsageCheckMs = 0L
   private var cachedUsageMinutes: Map<String, Int> = emptyMap()
   private var lastYoutubeAllowed = false
@@ -41,7 +39,6 @@ class KairoAccessibilityService : AccessibilityService() {
     val root = rootInActiveWindow
     val pkg = root?.packageName?.toString() ?: event.packageName?.toString() ?: return
 
-    // Never block Kairo itself, SystemUI, or emergency calling interfaces
     if (isNeverBlockPackage(pkg)) return
 
     val rules = KairoRulesStore.loadRules(this)
@@ -58,7 +55,7 @@ class KairoAccessibilityService : AccessibilityService() {
       }
     }
 
-    // 2. Full App Block (Manual, Active Focus Session, Live Schedules, Live Sleep Mode — including System Apps!)
+    // 2. Full App Block (Manual, Active Focus Session, Live Schedules, Live Sleep Mode, System Apps)
     var blockReason = rules.getBlockReasonNow(pkg, cal, now)
 
     // 2b. Live Daily App Limit check via cached UsageStatsManager
@@ -83,7 +80,7 @@ class KairoAccessibilityService : AccessibilityService() {
 
     if (root == null) return
 
-    // 3. YouTube Shorts & YouTube Study Mode (with Channel Whitelist + Miniplayer close!)
+    // 3. YouTube Shorts & YouTube Study Mode (Litho-compatible fail-closed whitelist + miniplayer kill)
     if (pkg == "com.google.android.youtube" && (rules.blockYoutubeShorts || rules.youtubeStudyModeEnabled)) {
       if (isYoutubeShortsActive(root)) {
         if (performBackDebounced(now)) {
@@ -93,50 +90,79 @@ class KairoAccessibilityService : AccessibilityService() {
       }
 
       if (rules.youtubeStudyModeEnabled) {
-        // Block Comments drawer
+        // 3a. Block Comments drawer
         if (rules.youtubeBlockComments && isYoutubeCommentsOpen(root)) {
           performBackDebounced(now)
           return
         }
 
-        // Enforce Channel Whitelist on Watch Player
-        if (rules.youtubeWhitelistedChannels.isNotEmpty() && isYoutubeWatchPageActive(root)) {
-          val channelName = extractYoutubeChannelName(root)
-          if (!channelName.isNullOrBlank()) {
-            val allowed = isChannelWhitelisted(channelName, rules.youtubeWhitelistedChannels)
+        // 3b. Enforce Channel Whitelist on Watch Pages (Litho + XML)
+        if (isYoutubeWatchPageActive(root)) {
+          val texts = collectVisibleStrings(root, maxDepth = 16, maxNodes = 220)
+          val metadataLoaded = isYoutubeWatchMetadataLoaded(texts)
+
+          if (metadataLoaded) {
+            val extractedChannel = extractYoutubeChannelFromStrings(root, texts)
+            val allowed = if (rules.youtubeWhitelistedChannels.isEmpty()) {
+              false
+            } else {
+              matchesAnyWhitelistedChannel(extractedChannel, texts, rules.youtubeWhitelistedChannels)
+            }
+
             lastYoutubeAllowed = allowed
             if (!allowed) {
               closeYoutubeMiniplayerIfVisible(root)
-              if (now - lastStudyRedirectMs >= 1400L) {
+              if (now - lastStudyRedirectMs >= 1300L) {
                 lastStudyRedirectMs = now
                 KairoRulesStore.incrementShortsBlocked(this)
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 if (now - lastBlockOverlayMs >= 1800L) {
                   lastBlockOverlayMs = now
-                  showOverlay(
-                    pkg,
-                    isHardBlock = true,
-                    reason = "YouTube Study Mode: '$channelName' is not in your whitelisted study channels.",
-                    rules = rules
-                  )
+                  val msg = if (!extractedChannel.isNullOrBlank()) {
+                    "YouTube Study Mode: '$extractedChannel' is not in your whitelisted study channels."
+                  } else {
+                    "YouTube Study Mode: Only whitelisted study channels are allowed."
+                  }
+                  showOverlay(pkg, isHardBlock = true, reason = msg, rules = rules)
                 }
               }
               return
             }
           }
+          return
         }
 
-        // Close miniplayer automatically if a non-whitelisted video collapsed into miniplayer
+        // 3c. Kill non-whitelisted miniplayer so blocked videos cannot keep playing minimized
         if (!lastYoutubeAllowed && isYoutubeMiniplayerVisible(root)) {
-          closeYoutubeMiniplayerIfVisible(root)
+          if (now - lastMiniplayerActionMs >= 1000L) {
+            lastMiniplayerActionMs = now
+            val closed = closeYoutubeMiniplayerIfVisible(root)
+            if (!closed) {
+              // If YouTube's miniplayer doesn't expose a clickable close button, stop it by leaving YouTube
+              performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+          }
+          return
         }
 
-        // Redirect Home feed to Search when Study Mode Home Feed block is active
-        if (rules.youtubeBlockHomeFeed && isYoutubeHomeTabActive(root)) {
-          if (now - lastStudyRedirectMs >= 3000L) {
+        // 3d. Block YouTube Home Feed -> redirect cleanly to Search
+        if (rules.youtubeBlockHomeFeed && isYoutubeHomeFeedActive(root)) {
+          if (now - lastStudyRedirectMs >= 2600L) {
             val searchBtn = findYoutubeSearchButton(root)
             if (searchBtn != null && clickNodeOrClickableParent(searchBtn)) {
               lastStudyRedirectMs = now
+            } else {
+              lastStudyRedirectMs = now
+              if (now - lastBlockOverlayMs >= 2600L) {
+                lastBlockOverlayMs = now
+                showOverlay(
+                  pkg,
+                  isHardBlock = true,
+                  reason = "YouTube Study Mode: Home feed blocked. Open Search to find study videos.",
+                  rules = rules
+                )
+              }
+              performGlobalAction(GLOBAL_ACTION_HOME)
             }
           }
           return
@@ -191,20 +217,11 @@ class KairoAccessibilityService : AccessibilityService() {
       }
     }
 
-    // 8. X (Twitter) "For you" Feed (checks parent TabView selection; switches cleanly to "Following")
+    // 8. X (Twitter) Home & For You Feed (blocks entire Home timeline while keeping Search & DMs usable!)
     if ((pkg == "com.twitter.android" || pkg == "com.x.android") && rules.blockXFeed) {
-      if (isXForYouTabSelected(root)) {
-        if (now - lastRedirectMs >= 1500L) {
-          val followingTab = findNodeByTextOrDesc(root, setOf("following"))
-          if (followingTab != null && clickNodeOrClickableParent(followingTab)) {
-            lastRedirectMs = now
-            KairoRulesStore.incrementShortsBlocked(this)
-          } else {
-            lastRedirectMs = now
-            KairoRulesStore.incrementShortsBlocked(this)
-            showOverlay(pkg, isHardBlock = true, reason = "X For You feed shielded by Kairo", rules = rules)
-            performGlobalAction(GLOBAL_ACTION_HOME)
-          }
+      if (isXHomeFeedActive(root)) {
+        if (exitXHomeFeedDebounced(root, pkg, now, rules)) {
+          KairoRulesStore.incrementShortsBlocked(this)
         }
         return
       }
@@ -254,7 +271,7 @@ class KairoAccessibilityService : AccessibilityService() {
     return rect.width() > 0 && rect.height() >= (screenHeightPx() * minHeightRatio).toInt()
   }
 
-  private fun isNodeOrParentSelected(node: AccessibilityNodeInfo, maxHops: Int = 3): Boolean {
+  private fun isNodeOrParentSelected(node: AccessibilityNodeInfo, maxHops: Int = 4): Boolean {
     var current: AccessibilityNodeInfo? = node
     for (i in 0..maxHops) {
       if (current == null) return false
@@ -303,7 +320,7 @@ class KairoAccessibilityService : AccessibilityService() {
     }
   }
 
-  // -------------------- YouTube Shorts & Study Mode --------------------
+  // -------------------- YouTube Shorts & Study Mode (Litho + XML) --------------------
 
   private fun isYoutubeShortsActive(root: AccessibilityNodeInfo): Boolean {
     val shortIds = listOf(
@@ -318,23 +335,63 @@ class KairoAccessibilityService : AccessibilityService() {
   }
 
   private fun isYoutubeCommentsOpen(root: AccessibilityNodeInfo): Boolean {
-    return root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/engagement_panel_wrapper")
-      ?.any { it.isVisibleToUser } == true
+    if (
+      root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/engagement_panel_wrapper")
+        ?.any { it.isVisibleToUser } == true
+    ) {
+      return true
+    }
+    return findNodeContainingTextOrDesc(root, listOf("add a comment")) != null
   }
 
   private fun isYoutubeWatchPageActive(root: AccessibilityNodeInfo): Boolean {
     val playerIds = listOf(
       "com.google.android.youtube:id/watch_player",
       "com.google.android.youtube:id/player_view",
-      "com.google.android.youtube:id/watch_while_time_bar_view",
+      "com.google.android.youtube:id/next_gen_watch_layout",
+      "com.google.android.youtube:id/player_fragment_container",
       "com.google.android.youtube:id/video_metadata_layout"
     )
-    return playerIds.any { id ->
-      root.findAccessibilityNodeInfosByViewId(id)?.any { isVisibleAndLarge(it, 0.15f) } == true
+    if (playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { isVisibleAndLarge(it, 0.16f) } == true }) {
+      return true
+    }
+    // Litho watch-page fallback: check watch action labels (present ONLY on active video watch page)
+    return findNodeContainingTextOrDesc(
+      root,
+      listOf("like this video", "dislike this video", "enter fullscreen", "minimize", "subscribe to ", "unsubscribe from ")
+    ) != null
+  }
+
+  private fun isYoutubeWatchMetadataLoaded(visibleStrings: List<String>): Boolean {
+    return visibleStrings.any { s ->
+      val low = s.lowercase()
+      low.startsWith("subscribe to ") ||
+        low.startsWith("unsubscribe from ") ||
+        low == "subscribe" ||
+        low == "subscribed" ||
+        low.contains("like this video") ||
+        low.contains("subscribers") ||
+        low.contains("share")
     }
   }
 
-  private fun extractYoutubeChannelName(root: AccessibilityNodeInfo): String? {
+  private fun extractYoutubeChannelFromStrings(
+    root: AccessibilityNodeInfo,
+    visibleStrings: List<String>
+  ): String? {
+    // 1. Litho's standard accessibility label on the Subscribe button: "Subscribe to 3Blue1Brown."
+    for (raw in visibleStrings) {
+      val trimmed = raw.trim()
+      val low = trimmed.lowercase()
+      val prefixes = listOf("subscribe to ", "unsubscribe from ", "subscribed to ", "go to channel ")
+      for (prefix in prefixes) {
+        if (low.startsWith(prefix) && trimmed.length > prefix.length) {
+          return trimmed.substring(prefix.length).trimEnd('.', ' ', ',')
+        }
+      }
+    }
+
+    // 2. Legacy XML resource IDs
     val ownerIds = listOf(
       "com.google.android.youtube:id/channel_name",
       "com.google.android.youtube:id/owner_text",
@@ -348,50 +405,29 @@ class KairoAccessibilityService : AccessibilityService() {
         if (!label.isNullOrBlank() && n.isVisibleToUser) return label
       }
     }
-
-    // Fallback for newer YouTube Compose/Litho watch metadata: locate the visible Subscribe button
-    // and inspect sibling text nodes in the same row container for the channel name.
-    val subNode = findNodeByTextOrDesc(root, setOf("subscribe", "subscribed"))
-    val rowParent = subNode?.parent
-    if (rowParent != null) {
-      for (i in 0 until rowParent.childCount) {
-        val sibling = rowParent.getChild(i) ?: continue
-        val label = collectFirstNonMetaText(sibling)
-        if (!label.isNullOrBlank()) return label
-      }
-    }
     return null
   }
 
-  private fun collectFirstNonMetaText(node: AccessibilityNodeInfo, depth: Int = 0): String? {
-    if (depth > 4) return null
-    val txt = (node.text ?: node.contentDescription)?.toString()?.trim()
-    if (!txt.isNullOrBlank()) {
-      val low = txt.lowercase()
-      if (
-        low != "subscribe" &&
-        low != "subscribed" &&
-        low != "join" &&
-        !low.contains("subscribers") &&
-        !low.contains("views") &&
-        txt.length in 2..60
-      ) {
-        return txt
+  private fun matchesAnyWhitelistedChannel(
+    extractedChannel: String?,
+    visibleStrings: List<String>,
+    whitelist: Set<String>
+  ): Boolean {
+    if (!extractedChannel.isNullOrBlank()) {
+      val norm = extractedChannel.trim().lowercase()
+      if (whitelist.any { allowed -> norm == allowed || norm.contains(allowed) || allowed.contains(norm) }) {
+        return true
       }
     }
-    for (i in 0 until node.childCount) {
-      val child = node.getChild(i) ?: continue
-      val found = collectFirstNonMetaText(child, depth + 1)
-      if (found != null) return found
+    // Also check all visible watch-page strings (handles cases where channel name is rendered in Litho text nodes)
+    for (raw in visibleStrings) {
+      val norm = raw.trim().lowercase()
+      if (norm.length < 2) continue
+      if (whitelist.any { allowed -> norm == allowed || norm.contains(allowed) }) {
+        return true
+      }
     }
-    return null
-  }
-
-  private fun isChannelWhitelisted(channelName: String, whitelist: Set<String>): Boolean {
-    val normalized = channelName.trim().lowercase()
-    return whitelist.any { allowed ->
-      normalized == allowed || normalized.contains(allowed) || allowed.contains(normalized)
-    }
+    return false
   }
 
   private fun isYoutubeMiniplayerVisible(root: AccessibilityNodeInfo): Boolean {
@@ -399,12 +435,17 @@ class KairoAccessibilityService : AccessibilityService() {
       "com.google.android.youtube:id/floaty_bar_root",
       "com.google.android.youtube:id/miniplayer_container",
       "com.google.android.youtube:id/floaty_close_button",
-      "com.google.android.youtube:id/miniplayer_close_button"
+      "com.google.android.youtube:id/miniplayer_close_button",
+      "com.google.android.youtube:id/modern_miniplayer_close",
+      "com.google.android.youtube:id/watch_while_time_bar_view"
     )
     if (miniIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { it.isVisibleToUser } == true }) {
       return true
     }
-    return findNodeByContentDescription(root, setOf("close miniplayer", "close player")) != null
+    return findNodeContainingTextOrDesc(
+      root,
+      listOf("close miniplayer", "expand miniplayer", "close player", "miniplayer")
+    ) != null
   }
 
   private fun closeYoutubeMiniplayerIfVisible(root: AccessibilityNodeInfo): Boolean {
@@ -417,40 +458,43 @@ class KairoAccessibilityService : AccessibilityService() {
       val btn = root.findAccessibilityNodeInfosByViewId(id)?.firstOrNull { it.isVisibleToUser }
       if (btn != null && clickNodeOrClickableParent(btn)) return true
     }
-    val byDesc = findNodeByContentDescription(root, setOf("close miniplayer", "close player"))
+    val byDesc = findNodeContainingTextOrDesc(root, listOf("close miniplayer", "close player"))
     if (byDesc != null && clickNodeOrClickableParent(byDesc)) return true
     return false
   }
 
-  private fun isYoutubeHomeTabActive(root: AccessibilityNodeInfo): Boolean {
+  private fun isYoutubeHomeFeedActive(root: AccessibilityNodeInfo): Boolean {
     if (isYoutubeWatchPageActive(root)) return false
     val searchInputOpen = root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/search_edit_text")
       ?.any { it.isVisibleToUser } == true
     if (searchInputOpen) return false
+    if (findNodeContainingTextOrDesc(root, listOf("search youtube", "clear query"))?.isFocused == true) {
+      return false
+    }
 
-    val homeNode = findNodeByTextOrDesc(root, setOf("home"))
-    return homeNode != null && isNodeOrParentSelected(homeNode)
+    val homeNode = findNodeStartingWithTextOrDesc(root, listOf("home"))
+    if (homeNode != null && isNodeOrParentSelected(homeNode)) return true
+
+    // Fallback: Home feed filter chip bar ("New to you")
+    return findNodeByTextOrDesc(root, setOf("new to you")) != null
   }
 
   private fun findYoutubeSearchButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
     val byId = root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/menu_search")
     if (!byId.isNullOrEmpty()) return byId.firstOrNull { it.isVisibleToUser } ?: byId.first()
-    return findNodeByContentDescription(root, setOf("search"))
+    return findNodeStartingWithTextOrDesc(root, listOf("search"))
   }
 
   // -------------------- Instagram Reels (Zero Reload Loop!) --------------------
 
   private fun isInstagramReelsActive(root: AccessibilityNodeInfo): Boolean {
-    // 1. Check if Reels bottom tab is explicitly selected
     val reelsTab = root.findAccessibilityNodeInfosByViewId("com.instagram.android:id/clips_tab")
       ?.firstOrNull { it.isVisibleToUser }
-      ?: findNodeByContentDescription(root, setOf("reels", "reels tab"))
+      ?: findNodeStartingWithTextOrDesc(root, listOf("reels"))
     if (reelsTab != null && isNodeOrParentSelected(reelsTab)) {
       return true
     }
 
-    // 2. Otherwise check if a FULL-SCREEN Reels player is visibly covering the screen
-    // (ignores offscreen cached fragments and small inline Reels cards on the Home feed!)
     val fullScreenReelIds = listOf(
       "com.instagram.android:id/clips_viewer_view_pager",
       "com.instagram.android:id/clips_swipe_refresh_container"
@@ -464,8 +508,6 @@ class KairoAccessibilityService : AccessibilityService() {
     if (now - lastRedirectMs < 1300L) return false
 
     val homeTab = findInstagramHomeTab(root)
-    // CRITICAL: Only click Home tab if Home is NOT already selected!
-    // Clicking an already-selected Home tab triggers Instagram's feed refresh/reload loop.
     if (homeTab != null && !isNodeOrParentSelected(homeTab)) {
       if (clickNodeOrClickableParent(homeTab)) {
         lastRedirectMs = now
@@ -473,8 +515,6 @@ class KairoAccessibilityService : AccessibilityService() {
       }
     }
 
-    // If Home tab is absent (full-screen Reel opened from DM/Explore) OR Home is already selected underneath,
-    // a single debounced Back closes the Reel viewer without exiting Instagram.
     lastRedirectMs = now
     performGlobalAction(GLOBAL_ACTION_BACK)
     return true
@@ -485,13 +525,13 @@ class KairoAccessibilityService : AccessibilityService() {
     if (!byId.isNullOrEmpty()) {
       return byId.firstOrNull { it.isVisibleToUser } ?: byId.first()
     }
-    return findNodeByContentDescription(root, setOf("home", "home tab"))
+    return findNodeStartingWithTextOrDesc(root, listOf("home"))
   }
 
   // -------------------- Snapchat Spotlight --------------------
 
   private fun isSnapchatSpotlightActive(root: AccessibilityNodeInfo): Boolean {
-    val spotlightTab = findNodeByTextOrDesc(root, setOf("spotlight"))
+    val spotlightTab = findNodeStartingWithTextOrDesc(root, listOf("spotlight"))
     if (spotlightTab != null && isNodeOrParentSelected(spotlightTab)) {
       return true
     }
@@ -502,7 +542,7 @@ class KairoAccessibilityService : AccessibilityService() {
     if (now - lastRedirectMs < 1300L) return false
     val chatTab = root.findAccessibilityNodeInfosByViewId("com.snapchat.android:id/ngs_chat_icon_container")
       ?.firstOrNull { it.isVisibleToUser }
-      ?: findNodeByTextOrDesc(root, setOf("chat", "chats"))
+      ?: findNodeStartingWithTextOrDesc(root, listOf("chat"))
     if (chatTab != null && !isNodeOrParentSelected(chatTab) && clickNodeOrClickableParent(chatTab)) {
       lastRedirectMs = now
       return true
@@ -515,12 +555,10 @@ class KairoAccessibilityService : AccessibilityService() {
   // -------------------- Reddit Popular / Home / Watch Feed --------------------
 
   private fun isRedditInfiniteFeedActive(root: AccessibilityNodeInfo): Boolean {
-    // Allow searching or reading a specific post/comments
-    val searchFocused = findNodeByTextOrDesc(root, setOf("search reddit", "clear search"))
+    val searchFocused = findNodeContainingTextOrDesc(root, listOf("search reddit", "clear search"))
       ?.let { it.isFocused } == true
     if (searchFocused) return false
 
-    // Legacy XML IDs
     val feedIds = listOf(
       "com.reddit.frontpage:id/watch_feed_recycler",
       "com.reddit.frontpage:id/popular_feed_recycler"
@@ -529,10 +567,8 @@ class KairoAccessibilityService : AccessibilityService() {
       return true
     }
 
-    // Modern Compose Reddit: check if top feed switcher or bottom tab is on Home / Popular / Watch
-    val feedTabs = findNodeByTextOrDesc(root, setOf("popular", "watch", "home"))
+    val feedTabs = findNodeStartingWithTextOrDesc(root, listOf("popular", "watch", "home"))
     if (feedTabs != null && isNodeOrParentSelected(feedTabs)) {
-      // Do not block if user has drilled into a specific subreddit (`r/...`)
       val inSubreddit = hasVisibleTextPrefix(root, "r/")
       if (!inSubreddit) return true
     }
@@ -541,7 +577,7 @@ class KairoAccessibilityService : AccessibilityService() {
 
   private fun exitRedditFeedDebounced(root: AccessibilityNodeInfo, now: Long): Boolean {
     if (now - lastRedirectMs < 1500L) return false
-    val searchBtn = findNodeByContentDescription(root, setOf("search", "search reddit"))
+    val searchBtn = findNodeStartingWithTextOrDesc(root, listOf("search"))
     if (searchBtn != null && clickNodeOrClickableParent(searchBtn)) {
       lastRedirectMs = now
       return true
@@ -552,31 +588,105 @@ class KairoAccessibilityService : AccessibilityService() {
     return true
   }
 
-  // -------------------- X (Twitter) For You --------------------
+  // -------------------- X (Twitter) Home & For You Feed --------------------
 
-  private fun isXForYouTabSelected(root: AccessibilityNodeInfo): Boolean {
-    val forYou = findNodeByTextOrDesc(root, setOf("for you"))
-    return forYou != null && isNodeOrParentSelected(forYou)
+  private fun isXHomeFeedActive(root: AccessibilityNodeInfo): Boolean {
+    // Allow Search, Messages/DMs, Notifications, and Compose screens
+    val safeTabIds = listOf(
+      "com.twitter.android:id/moments",
+      "com.twitter.android:id/dms",
+      "com.twitter.android:id/notifications"
+    )
+    if (safeTabIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { isNodeOrParentSelected(it) } == true }) {
+      return false
+    }
+    val safeTabs = findNodeStartingWithTextOrDesc(root, listOf("search and explore", "messages", "direct messages", "notifications"))
+    if (safeTabs != null && isNodeOrParentSelected(safeTabs)) {
+      return false
+    }
+
+    // 1. Check if X Home bottom tab is selected (handles "Home Tab", "Home Tab. New items", etc.)
+    val homeById = root.findAccessibilityNodeInfosByViewId("com.twitter.android:id/home")
+      ?.firstOrNull { it.isVisibleToUser }
+    if (homeById != null && isNodeOrParentSelected(homeById)) {
+      return true
+    }
+    val homeByDesc = findNodeStartingWithTextOrDesc(root, listOf("home tab", "home,"))
+      ?: findNodeByTextOrDesc(root, setOf("home"))
+    if (homeByDesc != null && isNodeOrParentSelected(homeByDesc)) {
+      return true
+    }
+
+    // 2. Check if "For you" / "Following" home timeline header is visibly displayed
+    val forYouNode = findNodeContainingTextOrDesc(root, listOf("for you"))
+    val followingNode = findNodeContainingTextOrDesc(root, listOf("following"))
+    if (forYouNode != null && followingNode != null) {
+      return true
+    }
+    if (forYouNode != null && isNodeOrParentSelected(forYouNode)) {
+      return true
+    }
+
+    return false
+  }
+
+  private fun exitXHomeFeedDebounced(
+    root: AccessibilityNodeInfo,
+    pkg: String,
+    now: Long,
+    rules: KairoNativeRules
+  ): Boolean {
+    if (now - lastRedirectMs < 1400L) return false
+
+    // Try switching cleanly to Search/Explore or Messages tab so X stays usable for intentional lookups/DMs
+    val targetTab = root.findAccessibilityNodeInfosByViewId("com.twitter.android:id/dms")
+      ?.firstOrNull { it.isVisibleToUser }
+      ?: root.findAccessibilityNodeInfosByViewId("com.twitter.android:id/moments")
+        ?.firstOrNull { it.isVisibleToUser }
+      ?: findNodeStartingWithTextOrDesc(root, listOf("search and explore", "direct messages", "messages", "explore"))
+
+    if (targetTab != null && !isNodeOrParentSelected(targetTab) && clickNodeOrClickableParent(targetTab)) {
+      lastRedirectMs = now
+      return true
+    }
+
+    // Fallback when bottom bar is hidden (mid-scroll): show shield + return to launcher
+    lastRedirectMs = now
+    if (now - lastBlockOverlayMs >= 1600L) {
+      lastBlockOverlayMs = now
+      showOverlay(pkg, isHardBlock = true, reason = "X Home & For You feed shielded by Kairo", rules = rules)
+    }
+    performGlobalAction(GLOBAL_ACTION_HOME)
+    return true
   }
 
   // -------------------- Generic Accessibility Helpers --------------------
 
-  private fun findNodeByContentDescription(
-    node: AccessibilityNodeInfo,
-    targets: Set<String>,
-    depth: Int = 0
-  ): AccessibilityNodeInfo? {
-    if (depth > 12) return null
-    val desc = node.contentDescription?.toString()?.trim()?.lowercase()
-    if (desc != null && desc in targets && node.isVisibleToUser) {
-      return node
+  private fun collectVisibleStrings(
+    root: AccessibilityNodeInfo,
+    maxDepth: Int = 14,
+    maxNodes: Int = 200
+  ): List<String> {
+    val results = ArrayList<String>(64)
+    val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+    queue.add(root to 0)
+    var visited = 0
+
+    while (queue.isNotEmpty() && visited < maxNodes) {
+      val (node, depth) = queue.removeFirst()
+      visited++
+      if (node.isVisibleToUser) {
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { results.add(it) }
+        node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { results.add(it) }
+      }
+      if (depth < maxDepth) {
+        for (i in 0 until node.childCount) {
+          val child = node.getChild(i) ?: continue
+          queue.add(child to (depth + 1))
+        }
+      }
     }
-    for (i in 0 until node.childCount) {
-      val child = node.getChild(i) ?: continue
-      val match = findNodeByContentDescription(child, targets, depth + 1)
-      if (match != null) return match
-    }
-    return null
+    return results
   }
 
   private fun findNodeByTextOrDesc(
@@ -584,7 +694,7 @@ class KairoAccessibilityService : AccessibilityService() {
     targets: Set<String>,
     depth: Int = 0
   ): AccessibilityNodeInfo? {
-    if (depth > 12) return null
+    if (depth > 14) return null
     val text = node.text?.toString()?.trim()?.lowercase()
     val desc = node.contentDescription?.toString()?.trim()?.lowercase()
     if (node.isVisibleToUser && ((text != null && text in targets) || (desc != null && desc in targets))) {
@@ -593,6 +703,54 @@ class KairoAccessibilityService : AccessibilityService() {
     for (i in 0 until node.childCount) {
       val child = node.getChild(i) ?: continue
       val match = findNodeByTextOrDesc(child, targets, depth + 1)
+      if (match != null) return match
+    }
+    return null
+  }
+
+  private fun findNodeStartingWithTextOrDesc(
+    node: AccessibilityNodeInfo,
+    prefixes: List<String>,
+    depth: Int = 0
+  ): AccessibilityNodeInfo? {
+    if (depth > 14) return null
+    if (node.isVisibleToUser) {
+      val text = node.text?.toString()?.trim()?.lowercase()
+      val desc = node.contentDescription?.toString()?.trim()?.lowercase()
+      if (
+        (text != null && prefixes.any { text.startsWith(it) }) ||
+        (desc != null && prefixes.any { desc.startsWith(it) })
+      ) {
+        return node
+      }
+    }
+    for (i in 0 until node.childCount) {
+      val child = node.getChild(i) ?: continue
+      val match = findNodeStartingWithTextOrDesc(child, prefixes, depth + 1)
+      if (match != null) return match
+    }
+    return null
+  }
+
+  private fun findNodeContainingTextOrDesc(
+    node: AccessibilityNodeInfo,
+    needles: List<String>,
+    depth: Int = 0
+  ): AccessibilityNodeInfo? {
+    if (depth > 14) return null
+    if (node.isVisibleToUser) {
+      val text = node.text?.toString()?.trim()?.lowercase()
+      val desc = node.contentDescription?.toString()?.trim()?.lowercase()
+      if (
+        (text != null && needles.any { text.contains(it) }) ||
+        (desc != null && needles.any { desc.contains(it) })
+      ) {
+        return node
+      }
+    }
+    for (i in 0 until node.childCount) {
+      val child = node.getChild(i) ?: continue
+      val match = findNodeContainingTextOrDesc(child, needles, depth + 1)
       if (match != null) return match
     }
     return null

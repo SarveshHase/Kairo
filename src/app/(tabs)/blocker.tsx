@@ -500,8 +500,8 @@ export default function BlockerScreen() {
           onValueChange={() => toggleShortForm('redditFeed')}
         />
         <SettingSwitchRow
-          title="X (Twitter) For You"
-          subtitle="Blocks algorithmic timeline"
+          title="X (Twitter) Home & For You Feed"
+          subtitle="Blocks X Home timeline while keeping Search & DMs accessible"
           value={shortForm.xFeed}
           onValueChange={() => toggleShortForm('xFeed')}
         />
@@ -516,7 +516,7 @@ export default function BlockerScreen() {
         />
         <SettingSwitchRow
           title="Enable Study Mode"
-          subtitle="Hides recommendations & comments; allows whitelisted educational channels"
+          subtitle="Blocks Shorts, Home feed, miniplayer & any channel not in your whitelist"
           value={youtubeStudyMode.enabled}
           onValueChange={(enabled) => updateYoutubeStudyMode({ enabled })}
         />
