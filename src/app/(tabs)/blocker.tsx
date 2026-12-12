@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -53,6 +53,7 @@ export default function BlockerScreen() {
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
   const [pickerFilter, setPickerFilter] = useState<'all' | 'user' | 'system'>('all');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const apps = useKairoStore((s) => s.apps);
   const installedApps = useKairoStore((s) => s.installedApps);
@@ -76,6 +77,7 @@ export default function BlockerScreen() {
   const removeYoutubeWhitelistChannel = useKairoStore((s) => s.removeYoutubeWhitelistChannel);
   const updateMindfulPause = useKairoStore((s) => s.updateMindfulPause);
   const updateStrictMode = useKairoStore((s) => s.updateStrictMode);
+  const startStrictLock = useKairoStore((s) => s.startStrictLock);
   const updateSleepMode = useKairoStore((s) => s.updateSleepMode);
   const toggleSleepModeApp = useKairoStore((s) => s.toggleSleepModeApp);
   const toggleScheduleApp = useKairoStore((s) => s.toggleScheduleApp);
@@ -85,6 +87,15 @@ export default function BlockerScreen() {
   const emergencyUnblockAll = useKairoStore((s) => s.emergencyUnblockAll);
 
   const sleepActive = isSleepModeCurrentlyActive(sleepMode);
+  const strictLockActive = Boolean(
+    strictMode.activeUntilTimestamp && strictMode.activeUntilTimestamp > nowMs
+  );
+
+  useEffect(() => {
+    if (!strictMode.activeUntilTimestamp) return;
+    const id = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [strictMode.activeUntilTimestamp]);
   const activeSchedules = useMemo(
     () => schedules.filter((sc) => isScheduleCurrentlyActive(sc)),
     [schedules]
@@ -637,8 +648,19 @@ export default function BlockerScreen() {
       <Card style={styles.card}>
         <SectionHeader
           title="Strict Mode (No-Loophole)"
-          subtitle="Hardens Kairo against impulsive bypassing during locks"
+          subtitle={
+            strictLockActive && strictMode.activeUntilTimestamp
+              ? `Locked until ${new Date(strictMode.activeUntilTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+              : 'Hardens Kairo against impulsive bypassing during locks'
+          }
           right={<Lock size={20} color={theme.colors.danger} />}
+        />
+        <SettingSwitchRow
+          title="Enable Strict Mode"
+          subtitle="Automatically locks Focus sessions so they cannot be paused or exited early"
+          value={strictMode.enabled}
+          disabled={strictLockActive}
+          onValueChange={(enabled) => updateStrictMode({ enabled })}
         />
         <SettingSwitchRow
           title="Prevent Uninstall During Lock"
@@ -652,6 +674,27 @@ export default function BlockerScreen() {
           value={strictMode.blockDeviceSettings}
           onValueChange={(blockDeviceSettings) => updateStrictMode({ blockDeviceSettings })}
         />
+        <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>
+          QUICK STANDALONE STRICT LOCK
+        </Text>
+        <View style={styles.chipsWrap}>
+          {[
+            { label: 'Lock 30m', sec: 30 * 60 },
+            { label: 'Lock 1h', sec: 60 * 60 },
+            { label: 'Lock 2h', sec: 120 * 60 },
+          ].map((opt) => (
+            <Chip
+              key={opt.label}
+              label={opt.label}
+              tone="danger"
+              selected={strictLockActive}
+              onPress={() => {
+                setNowMs(Date.now());
+                startStrictLock(opt.sec);
+              }}
+            />
+          ))}
+        </View>
       </Card>
 
       {/* Installed Android Apps Picker Modal */}

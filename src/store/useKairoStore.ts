@@ -663,7 +663,13 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
   },
 
   updateStrictMode: (patch) => {
-    set((s) => ({ strictMode: { ...s.strictMode, ...patch } }));
+    set((s) => ({
+      strictMode: { ...s.strictMode, ...patch },
+      activeTimer:
+        s.activeTimer && s.activeTimer.isPaused && typeof patch.enabled === 'boolean'
+          ? { ...s.activeTimer, strictMode: patch.enabled }
+          : s.activeTimer,
+    }));
     persistAndSyncNow(get);
   },
 
@@ -834,7 +840,11 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       },
       isFocusSessionRunning: !current.isBreakPhase,
     });
-    persistAndSyncNow(get);
+    if (current.strictMode && !current.isBreakPhase && current.mode !== 'stopwatch') {
+      get().startStrictLock(remaining);
+    } else {
+      persistAndSyncNow(get);
+    }
   },
 
   advanceToPomodoroBreak: (breakSeconds) => {

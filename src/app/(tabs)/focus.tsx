@@ -55,9 +55,6 @@ export default function FocusTimerScreen() {
   const clearStrictLock = useKairoStore((s) => s.clearStrictLock);
   const updateStrictMode = useKairoStore((s) => s.updateStrictMode);
 
-  const [strictForSession, setStrictForSession] = useState(
-    activeTimer?.strictMode ?? strictMode.enabled
-  );
   const [soundModalOpen, setSoundModalOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -65,7 +62,8 @@ export default function FocusTimerScreen() {
   const isRunning = activeTimer?.isRunning ?? false;
   const isPaused = activeTimer?.isPaused ?? false;
   const isBreakPhase = activeTimer?.isBreakPhase ?? false;
-  const effectiveStrict = activeTimer ? activeTimer.strictMode : strictForSession;
+  const effectiveStrict =
+    activeTimer && activeTimer.isRunning ? activeTimer.strictMode : strictMode.enabled;
 
   const idleTargetSeconds = useMemo(() => {
     if (mode === 'pomodoro') return pomodoroWorkMinutes * 60;
@@ -206,7 +204,7 @@ export default function FocusTimerScreen() {
       mode,
       targetSeconds: idleTargetSeconds,
       tag: focusTag,
-      strictMode: strictForSession,
+      strictMode: strictMode.enabled,
     });
 
     if (mode !== 'stopwatch') {
@@ -524,11 +522,14 @@ export default function FocusTimerScreen() {
 
         <SettingSwitchRow
           title="Strict Mode (No-Loophole)"
-          subtitle="Blocks ending the timer early, tampering with Settings, and uninstalling until complete"
+          subtitle={
+            isRunning
+              ? 'Locked while session is running'
+              : 'Blocks ending the timer early, tampering with Settings, and uninstalling until complete'
+          }
           value={effectiveStrict}
           disabled={isRunning}
           onValueChange={(next) => {
-            setStrictForSession(next);
             updateStrictMode({ enabled: next });
           }}
         />

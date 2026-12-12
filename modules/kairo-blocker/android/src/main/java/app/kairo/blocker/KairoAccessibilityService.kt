@@ -33,6 +33,8 @@ class KairoAccessibilityService : AccessibilityService() {
   private var lastUsageCheckMs = 0L
   private var cachedUsageMinutes: Map<String, Int> = emptyMap()
   private var lastYoutubeAllowed = false
+  private var youtubeWatchOpenedMs = 0L
+  private var pendingMiniplayerKill = false
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
@@ -90,56 +92,76 @@ class KairoAccessibilityService : AccessibilityService() {
       }
 
       if (rules.youtubeStudyModeEnabled) {
-        // 3a. Block Comments drawer
+        // 3a. Block Comments drawer (strictly Comments — never Description/Chapters/Transcript)
         if (rules.youtubeBlockComments && isYoutubeCommentsOpen(root)) {
           performBackDebounced(now)
           return
         }
 
-        // 3b. Enforce Channel Whitelist on Watch Pages (Litho + XML)
+        // 3b. Enforce Channel Whitelist on Watch Pages (Litho + XML, zero false miniplayer collapse!)
         if (isYoutubeWatchPageActive(root)) {
-          val texts = collectVisibleStrings(root, maxDepth = 16, maxNodes = 220)
-          val metadataLoaded = isYoutubeWatchMetadataLoaded(texts)
+          if (youtubeWatchOpenedMs == 0L) {
+            youtubeWatchOpenedMs = now
+            lastYoutubeAllowed = false
+          }
 
-          if (metadataLoaded) {
-            val extractedChannel = extractYoutubeChannelFromStrings(root, texts)
-            val allowed = if (rules.youtubeWhitelistedChannels.isEmpty()) {
-              false
-            } else {
+          val texts = collectVisibleStrings(root, maxDepth = 26, maxNodes = 700)
+          val extractedChannel = extractYoutubeChannelFromStrings(root, texts)
+          val matchedWhitelist =
+            rules.youtubeWhitelistedChannels.isNotEmpty() &&
               matchesAnyWhitelistedChannel(extractedChannel, texts, rules.youtubeWhitelistedChannels)
-            }
 
-            lastYoutubeAllowed = allowed
-            if (!allowed) {
-              closeYoutubeMiniplayerIfVisible(root)
-              if (now - lastStudyRedirectMs >= 1300L) {
-                lastStudyRedirectMs = now
-                KairoRulesStore.incrementShortsBlocked(this)
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                if (now - lastBlockOverlayMs >= 1800L) {
-                  lastBlockOverlayMs = now
-                  val msg = if (!extractedChannel.isNullOrBlank()) {
-                    "YouTube Study Mode: '$extractedChannel' is not in your whitelisted study channels."
-                  } else {
-                    "YouTube Study Mode: Only whitelisted study channels are allowed."
-                  }
-                  showOverlay(pkg, isHardBlock = true, reason = msg, rules = rules)
+          if (matchedWhitelist) {
+            lastYoutubeAllowed = true
+            pendingMiniplayerKill = false
+            return
+          }
+
+          // If this watch session was already approved and no different non-whitelisted channel appeared,
+          // keep allowing smoothly (e.g., when scrolling down through video details).
+          if (lastYoutubeAllowed && extractedChannel.isNullOrBlank()) {
+            return
+          }
+
+          // Wait briefly (1200ms) for Litho metadata to render unless we already have an explicit non-whitelisted channel name
+          val elapsedSinceWatchOpen = now - youtubeWatchOpenedMs
+          val metadataLoaded = isYoutubeWatchMetadataLoaded(texts)
+          val confidentBlocked =
+            !extractedChannel.isNullOrBlank() ||
+              (metadataLoaded && elapsedSinceWatchOpen >= 1200L)
+
+          if (confidentBlocked) {
+            lastYoutubeAllowed = false
+            pendingMiniplayerKill = true
+            if (now - lastStudyRedirectMs >= 1400L) {
+              lastStudyRedirectMs = now
+              KairoRulesStore.incrementShortsBlocked(this)
+              // Collapse watch page, then immediately kill miniplayer on the next window update
+              performGlobalAction(GLOBAL_ACTION_BACK)
+              if (now - lastBlockOverlayMs >= 1800L) {
+                lastBlockOverlayMs = now
+                val msg = if (!extractedChannel.isNullOrBlank()) {
+                  "YouTube Study Mode: '$extractedChannel' is not in your whitelisted study channels."
+                } else {
+                  "YouTube Study Mode: Only whitelisted study channels are allowed."
                 }
+                showOverlay(pkg, isHardBlock = true, reason = msg, rules = rules)
               }
-              return
             }
           }
           return
+        } else {
+          // Left the full watch page
+          youtubeWatchOpenedMs = 0L
         }
 
-        // 3c. Kill non-whitelisted miniplayer so blocked videos cannot keep playing minimized
-        if (!lastYoutubeAllowed && isYoutubeMiniplayerVisible(root)) {
-          if (now - lastMiniplayerActionMs >= 1000L) {
+        // 3c. Kill miniplayer ONLY when a non-whitelisted video was collapsed/minimized
+        if ((pendingMiniplayerKill || !lastYoutubeAllowed) && isYoutubeMiniplayerVisible(root)) {
+          if (now - lastMiniplayerActionMs >= 900L) {
             lastMiniplayerActionMs = now
             val closed = closeYoutubeMiniplayerIfVisible(root)
-            if (!closed) {
-              // If YouTube's miniplayer doesn't expose a clickable close button, stop it by leaving YouTube
-              performGlobalAction(GLOBAL_ACTION_HOME)
+            if (closed) {
+              pendingMiniplayerKill = false
             }
           }
           return
@@ -325,13 +347,7 @@ class KairoAccessibilityService : AccessibilityService() {
   }
 
   private fun isYoutubeCommentsOpen(root: AccessibilityNodeInfo): Boolean {
-    if (
-      root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/engagement_panel_wrapper")
-        ?.any { it.isVisibleToUser } == true
-    ) {
-      return true
-    }
-    return findNodeContainingTextOrDesc(root, listOf("add a comment")) != null
+    return findNodeContainingTextOrDesc(root, listOf("add a comment", "top comments", "newest comments")) != null
   }
 
   private fun isYoutubeWatchPageActive(root: AccessibilityNodeInfo): Boolean {
