@@ -132,6 +132,36 @@ class KairoOverlayService : Service() {
     container.addView(subtitle)
     container.addView(primaryBtn)
 
+    // When YouTube Study Mode blocks a non-whitelisted video, give a 1-tap button to jump to YouTube Search
+    if (isHardBlock && targetPkg == "com.google.android.youtube" && message.contains("Study Mode", ignoreCase = true)) {
+      val searchYtBtn = Button(this).apply {
+        text = "Search Study Videos on YouTube"
+        isAllCaps = false
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE)
+        background = makeRoundedDrawable("#161B26", "#232A38")
+        setPadding(dp(20), dp(14), dp(20), dp(14))
+        layoutParams = LinearLayout.LayoutParams(
+          LinearLayout.LayoutParams.MATCH_PARENT,
+          LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        setOnClickListener {
+          try {
+            val ytSearch = Intent(Intent.ACTION_SEARCH).apply {
+              setPackage("com.google.android.youtube")
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(ytSearch)
+          } catch (_: Exception) {
+          }
+          removeOverlay()
+          stopSelf()
+        }
+      }
+      container.addView(searchYtBtn)
+    }
+
     if (!isHardBlock) {
       val safeSeconds = maxOf(1, pauseSeconds)
       val continueBtn = Button(this).apply {

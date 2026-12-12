@@ -145,24 +145,14 @@ class KairoAccessibilityService : AccessibilityService() {
           return
         }
 
-        // 3d. Block YouTube Home Feed -> redirect cleanly to Search
+        // 3d. Block YouTube Home Feed -> jump straight into YouTube Search (NEVER kick user out of YouTube!)
         if (rules.youtubeBlockHomeFeed && isYoutubeHomeFeedActive(root)) {
-          if (now - lastStudyRedirectMs >= 2600L) {
+          if (now - lastStudyRedirectMs >= 2200L) {
             val searchBtn = findYoutubeSearchButton(root)
             if (searchBtn != null && clickNodeOrClickableParent(searchBtn)) {
               lastStudyRedirectMs = now
-            } else {
+            } else if (openYoutubeSearchIntent()) {
               lastStudyRedirectMs = now
-              if (now - lastBlockOverlayMs >= 2600L) {
-                lastBlockOverlayMs = now
-                showOverlay(
-                  pkg,
-                  isHardBlock = true,
-                  reason = "YouTube Study Mode: Home feed blocked. Open Search to find study videos.",
-                  rules = rules
-                )
-              }
-              performGlobalAction(GLOBAL_ACTION_HOME)
             }
           }
           return
@@ -465,24 +455,51 @@ class KairoAccessibilityService : AccessibilityService() {
 
   private fun isYoutubeHomeFeedActive(root: AccessibilityNodeInfo): Boolean {
     if (isYoutubeWatchPageActive(root)) return false
-    val searchInputOpen = root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/search_edit_text")
-      ?.any { it.isVisibleToUser } == true
-    if (searchInputOpen) return false
-    if (findNodeContainingTextOrDesc(root, listOf("search youtube", "clear query"))?.isFocused == true) {
+
+    // Never interrupt when user is typing in Search, viewing Search Results, or using Voice Search
+    val searchIds = listOf(
+      "com.google.android.youtube:id/search_edit_text",
+      "com.google.android.youtube:id/search_query",
+      "com.google.android.youtube:id/search_typeahead_recycler_view",
+      "com.google.android.youtube:id/voice_search"
+    )
+    if (searchIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { it.isVisibleToUser } == true }) {
+      return false
+    }
+    if (findNodeContainingTextOrDesc(root, listOf("search youtube", "clear query", "navigate up")) != null) {
       return false
     }
 
+    // Only treat as Home Feed when the Home bottom tab is explicitly selected
     val homeNode = findNodeStartingWithTextOrDesc(root, listOf("home"))
-    if (homeNode != null && isNodeOrParentSelected(homeNode)) return true
-
-    // Fallback: Home feed filter chip bar ("New to you")
-    return findNodeByTextOrDesc(root, setOf("new to you")) != null
+    return homeNode != null && isNodeOrParentSelected(homeNode)
   }
 
   private fun findYoutubeSearchButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-    val byId = root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/menu_search")
-    if (!byId.isNullOrEmpty()) return byId.firstOrNull { it.isVisibleToUser } ?: byId.first()
+    val searchBtnIds = listOf(
+      "com.google.android.youtube:id/menu_search",
+      "com.google.android.youtube:id/search_button"
+    )
+    for (id in searchBtnIds) {
+      val matches = root.findAccessibilityNodeInfosByViewId(id)
+      if (!matches.isNullOrEmpty()) {
+        return matches.firstOrNull { it.isVisibleToUser } ?: matches.first()
+      }
+    }
     return findNodeStartingWithTextOrDesc(root, listOf("search"))
+  }
+
+  private fun openYoutubeSearchIntent(): Boolean {
+    return try {
+      val intent = Intent(Intent.ACTION_SEARCH).apply {
+        setPackage("com.google.android.youtube")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      }
+      startActivity(intent)
+      true
+    } catch (_: Exception) {
+      false
+    }
   }
 
   // -------------------- Instagram Reels (Zero Reload Loop!) --------------------
