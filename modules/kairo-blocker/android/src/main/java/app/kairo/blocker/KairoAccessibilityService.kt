@@ -47,13 +47,30 @@ class KairoAccessibilityService : AccessibilityService() {
     val now = System.currentTimeMillis()
     val cal = Calendar.getInstance()
 
-    // 1. Strict Mode anti-tamper: block Settings & Package Installer targeting Kairo while locked
-    if (rules.isStrictLockedNow(now) && rules.strictBlockSettings) {
-      if (pkg == "com.android.settings" || pkg.contains("packageinstaller")) {
-        if (root != null && containsSensitiveKairoSettings(root)) {
-          redirectHomeDebounced(now)
-          return
+    // 1. Strict Mode anti-tamper & anti-uninstall: block Settings, OEM Security, Package Installer,
+    // and Play Store uninstall/deactivate screens targeting Kairo while Strict Lock is active
+    if (rules.isStrictLockedNow(now) && (rules.strictBlockSettings || rules.strictPreventUninstall)) {
+      val lowerPkg = pkg.lowercase()
+      val isAdminSurface =
+        lowerPkg.contains("settings") ||
+          lowerPkg.contains("packageinstaller") ||
+          lowerPkg.contains("securitycenter") ||
+          lowerPkg.contains("securitypermission") ||
+          lowerPkg == "com.android.vending"
+
+      if (isAdminSurface && root != null && containsSensitiveKairoTamper(root)) {
+        if (now - lastBlockOverlayMs >= 1200L) {
+          lastBlockOverlayMs = now
+          val untilMins = ((rules.strictLockedUntilMs - now) / 60_000L).coerceAtLeast(1L)
+          showOverlay(
+            pkg,
+            isHardBlock = true,
+            reason = "Strict Mode Lock active (${untilMins}m left). Uninstall and permission changes are locked until your session ends.",
+            rules = rules
+          )
         }
+        redirectHomeDebounced(now)
+        return
       }
     }
 
@@ -847,9 +864,26 @@ class KairoAccessibilityService : AccessibilityService() {
     return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
   }
 
-  private fun containsSensitiveKairoSettings(root: AccessibilityNodeInfo): Boolean {
-    val matches = root.findAccessibilityNodeInfosByText("Kairo")
-    return matches != null && matches.isNotEmpty()
+  private fun containsSensitiveKairoTamper(root: AccessibilityNodeInfo): Boolean {
+    val kairoMatches = root.findAccessibilityNodeInfosByText("Kairo")
+    val hasKairo = (kairoMatches != null && kairoMatches.isNotEmpty()) ||
+      (root.findAccessibilityNodeInfosByText("app.kairo.focus")?.isNotEmpty() == true)
+    if (!hasKairo) return false
+
+    // Match sensitive settings/uninstall surfaces so normal Settings usage isn't falsely blocked
+    val sensitiveWords = listOf(
+      "uninstall",
+      "force stop",
+      "deactivate",
+      "device admin",
+      "accessibility",
+      "kairo focus shield",
+      "kairo strict mode",
+      "clear storage",
+      "clear data",
+      "disable"
+    )
+    return findNodeContainingTextOrDesc(root, sensitiveWords) != null
   }
 
   private fun performBackDebounced(now: Long, cooldownMs: Long = 900L): Boolean {
