@@ -127,26 +127,31 @@ class KairoOverlayService : Service() {
       }
     }
 
+    val isYoutubeStudyBlock =
+      isHardBlock && targetPkg == "com.google.android.youtube" && message.contains("Study Mode", ignoreCase = true)
+
     container.addView(badge)
     container.addView(title)
     container.addView(subtitle)
-    container.addView(primaryBtn)
 
-    // When YouTube Study Mode blocks a non-whitelisted video, give a 1-tap button to jump to YouTube Search
-    if (isHardBlock && targetPkg == "com.google.android.youtube" && message.contains("Study Mode", ignoreCase = true)) {
+    if (isYoutubeStudyBlock) {
+      // Primary CTA for YouTube Study Mode: jump straight back into YouTube Search!
       val searchYtBtn = Button(this).apply {
         text = "Search Study Videos on YouTube"
         isAllCaps = false
-        textSize = 14f
+        textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(Color.WHITE)
-        background = makeRoundedDrawable("#161B26", "#232A38")
-        setPadding(dp(20), dp(14), dp(20), dp(14))
+        background = makeRoundedDrawable("#7C6CFF")
+        setPadding(dp(24), dp(14), dp(24), dp(14))
         layoutParams = LinearLayout.LayoutParams(
           LinearLayout.LayoutParams.MATCH_PARENT,
           LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        ).apply {
+          bottomMargin = dp(12)
+        }
         setOnClickListener {
+          removeOverlay()
           try {
             val ytSearch = Intent(Intent.ACTION_SEARCH).apply {
               setPackage("com.google.android.youtube")
@@ -155,11 +160,16 @@ class KairoOverlayService : Service() {
             startActivity(ytSearch)
           } catch (_: Exception) {
           }
-          removeOverlay()
           stopSelf()
         }
       }
+      primaryBtn.text = "Exit YouTube"
+      primaryBtn.background = makeRoundedDrawable("#161B26", "#232A38")
+      primaryBtn.setTextColor(Color.parseColor("#A8B3C7"))
       container.addView(searchYtBtn)
+      container.addView(primaryBtn)
+    } else {
+      container.addView(primaryBtn)
     }
 
     if (!isHardBlock) {

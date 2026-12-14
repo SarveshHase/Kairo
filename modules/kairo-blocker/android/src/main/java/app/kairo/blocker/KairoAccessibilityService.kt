@@ -351,21 +351,50 @@ class KairoAccessibilityService : AccessibilityService() {
   }
 
   private fun isYoutubeWatchPageActive(root: AccessibilityNodeInfo): Boolean {
-    val playerIds = listOf(
-      "com.google.android.youtube:id/watch_player",
-      "com.google.android.youtube:id/player_view",
-      "com.google.android.youtube:id/next_gen_watch_layout",
-      "com.google.android.youtube:id/player_fragment_container",
-      "com.google.android.youtube:id/video_metadata_layout"
-    )
-    if (playerIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { isVisibleAndLarge(it, 0.16f) } == true }) {
-      return true
-    }
-    // Litho watch-page fallback: check watch action labels (present ONLY on active video watch page)
+    // CRITICAL: Never treat Home, Search, Search Results, Subscriptions, or Channel pages as a video watch page!
+    // When an expanded video watch page is open, YouTube hides BOTH the Search bar and the bottom navigation bar.
+    if (isYoutubeSearchUiVisible(root)) return false
+    if (isYoutubeBottomNavVisible(root)) return false
+
+    // Require watch-page-only controls (present ONLY on an active expanded video watch screen)
     return findNodeContainingTextOrDesc(
       root,
-      listOf("like this video", "dislike this video", "enter fullscreen", "minimize", "subscribe to ", "unsubscribe from ")
+      listOf(
+        "like this video",
+        "dislike this video",
+        "enter fullscreen",
+        "exit fullscreen",
+        "minimize",
+        "hide player controls",
+        "seek slider",
+        "save to playlist"
+      )
     ) != null
+  }
+
+  private fun isYoutubeBottomNavVisible(root: AccessibilityNodeInfo): Boolean {
+    val pivotBar = root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/pivot_bar")
+    if (pivotBar?.any { it.isVisibleToUser } == true) return true
+
+    // Fallback: check if at least two bottom-nav tabs are visibly rendered on screen
+    var tabsVisible = 0
+    if (findNodeStartingWithTextOrDesc(root, listOf("subscriptions")) != null) tabsVisible++
+    if (findNodeStartingWithTextOrDesc(root, listOf("home")) != null) tabsVisible++
+    if (findNodeByTextOrDesc(root, setOf("you", "library", "shorts")) != null) tabsVisible++
+    return tabsVisible >= 2
+  }
+
+  private fun isYoutubeSearchUiVisible(root: AccessibilityNodeInfo): Boolean {
+    val searchIds = listOf(
+      "com.google.android.youtube:id/search_edit_text",
+      "com.google.android.youtube:id/search_query",
+      "com.google.android.youtube:id/search_typeahead_recycler_view",
+      "com.google.android.youtube:id/voice_search"
+    )
+    if (searchIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { it.isVisibleToUser } == true }) {
+      return true
+    }
+    return findNodeContainingTextOrDesc(root, listOf("search youtube", "clear query")) != null
   }
 
   private fun isYoutubeWatchMetadataLoaded(visibleStrings: List<String>): Boolean {
@@ -470,23 +499,11 @@ class KairoAccessibilityService : AccessibilityService() {
   }
 
   private fun isYoutubeHomeFeedActive(root: AccessibilityNodeInfo): Boolean {
-    if (isYoutubeWatchPageActive(root)) return false
+    if (isYoutubeSearchUiVisible(root)) return false
+    if (findNodeContainingTextOrDesc(root, listOf("navigate up")) != null) return false
+    if (!isYoutubeBottomNavVisible(root)) return false
 
-    // Never interrupt when user is typing in Search, viewing Search Results, or using Voice Search
-    val searchIds = listOf(
-      "com.google.android.youtube:id/search_edit_text",
-      "com.google.android.youtube:id/search_query",
-      "com.google.android.youtube:id/search_typeahead_recycler_view",
-      "com.google.android.youtube:id/voice_search"
-    )
-    if (searchIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { it.isVisibleToUser } == true }) {
-      return false
-    }
-    if (findNodeContainingTextOrDesc(root, listOf("search youtube", "clear query", "navigate up")) != null) {
-      return false
-    }
-
-    // Only treat as Home Feed when the Home bottom tab is explicitly selected
+    // Only redirect away from the algorithmic Home tab (allow Subscriptions & Library/You for study playlists!)
     val homeNode = findNodeStartingWithTextOrDesc(root, listOf("home"))
     return homeNode != null && isNodeOrParentSelected(homeNode)
   }
