@@ -1,8 +1,16 @@
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioSource } from 'expo-audio';
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  setIsAudioActiveAsync,
+  type AudioPlayer,
+  type AudioSource,
+} from 'expo-audio';
 import { Platform } from 'react-native';
+import { KairoBlocker } from '@kairo/blocker';
 import type { SoundTrackId, SoundTrackState } from '@/types/kairo';
 
 const SOUND_SOURCES: Record<SoundTrackId, AudioSource> = {
+  roast: require('../../assets/sounds/roast.wav'),
   diwaliRoast: require('../../assets/sounds/diwali_roast.mp3'),
   rain: require('../../assets/sounds/rain.wav'),
   brownNoise: require('../../assets/sounds/brown_noise.wav'),
@@ -12,14 +20,16 @@ const SOUND_SOURCES: Record<SoundTrackId, AudioSource> = {
 };
 
 /**
- * Bundled Cross-Platform Audio Engine powered by Expo SDK 58 `expo-audio`.
- * Uses real bundled MP3/WAV assets from `assets/sounds/` — plays reliably offline
- * on Android, iOS, and Web with looping and background playback support.
+ * Bundled Cross-Platform Audio Engine:
+ * - On Android: uses native `KairoBlocker.playSoundPreview()` (exact same `res/raw` + `MediaPlayer`
+ *   used by `KairoOverlayService`) for previews, with `expo-audio` seamlessly powering multi-track
+ *   mixing and iOS/Web playback.
  */
 class AmbientAudioEngine {
   private players = new Map<SoundTrackId, AudioPlayer>();
   private previewPlayer: AudioPlayer | null = null;
   private previewId: SoundTrackId | null = null;
+  private usingNativePreview = false;
   private audioModeReady = false;
   private isPlaying = false;
 
@@ -27,13 +37,14 @@ class AmbientAudioEngine {
     if (this.audioModeReady || Platform.OS === 'web') return;
     this.audioModeReady = true;
     try {
+      await setIsAudioActiveAsync(true);
       await setAudioModeAsync({
         playsInSilentMode: true,
         shouldPlayInBackground: true,
         interruptionMode: 'mixWithOthers',
       });
     } catch {
-      // Continue with default OS audio mode if unsupported
+      // Continue with OS default audio session
     }
   }
 
@@ -41,7 +52,9 @@ class AmbientAudioEngine {
     const existing = this.players.get(id);
     if (existing) return existing;
     try {
-      const player = createAudioPlayer(SOUND_SOURCES[id]);
+      const player = createAudioPlayer(SOUND_SOURCES[id], {
+        keepAudioSessionActive: true,
+      });
       player.loop = true;
       this.players.set(id, player);
       return player;
@@ -65,10 +78,11 @@ class AmbientAudioEngine {
           player.loop = true;
           player.volume = track.volume;
           if (!player.playing) {
+            player.seekTo(0).catch(() => {});
             player.play();
           }
         } catch {
-          // Ignore individual track playback issues
+          // Ignore individual track errors
         }
       } else {
         const existing = this.players.get(track.id);
@@ -84,17 +98,31 @@ class AmbientAudioEngine {
   }
 
   async togglePreview(id: SoundTrackId, loop: boolean = true): Promise<SoundTrackId | null> {
-    if (this.previewId === id && this.previewPlayer) {
+    if (this.previewId === id) {
       this.stopPreview();
       return null;
     }
     this.stopPreview();
+
+    // Prefer native Android MediaPlayer preview (tests exact res/raw audio used on the Block Screen)
+    if (Platform.OS === 'android') {
+      const ok = await KairoBlocker.playSoundPreview(id, loop);
+      if (ok) {
+        this.usingNativePreview = true;
+        this.previewId = id;
+        return id;
+      }
+    }
+
     await this.ensureAudioMode();
     try {
-      const player = createAudioPlayer(SOUND_SOURCES[id]);
+      const player = createAudioPlayer(SOUND_SOURCES[id], {
+        keepAudioSessionActive: true,
+      });
       player.loop = loop;
       player.volume = 1.0;
       player.play();
+      this.usingNativePreview = false;
       this.previewPlayer = player;
       this.previewId = id;
       return id;
@@ -106,6 +134,10 @@ class AmbientAudioEngine {
   }
 
   stopPreview(): void {
+    if (this.usingNativePreview) {
+      KairoBlocker.stopSoundPreview().catch(() => {});
+      this.usingNativePreview = false;
+    }
     if (this.previewPlayer) {
       try {
         this.previewPlayer.pause();

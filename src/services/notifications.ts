@@ -57,10 +57,10 @@ export async function scheduleFocusCompleteNotification(params: {
   try {
     activeNotificationId = await Notifications.scheduleNotificationAsync({
       content: {
-        title: params.isBreak ? 'Break Complete — Back to Focus' : `${params.tag} Complete!`,
+        title: params.isBreak ? '⚡ Break Over — Back to Focus! 🚀' : `🎉 ${params.tag} Complete! 🏆`,
         body: params.isBreak
-          ? 'Ready for your next Kairos deep-work block?'
-          : 'Great discipline. Your shielded apps are unlocked.',
+          ? '⏳ Ready for your next Kairos deep-work sprint? Let’s lock in 🔥'
+          : '💪 Legendary discipline! Your focus streak is growing & apps are unlocked ✨',
         sound: true,
       },
       trigger: {

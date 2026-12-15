@@ -130,9 +130,16 @@ export const DEFAULT_SCHEDULES: ScheduleRule[] = [
 
 export const DEFAULT_SOUNDS: SoundTrackState[] = [
   {
+    id: 'roast',
+    label: 'Chala Ja Roast (WAV)',
+    subtitle: 'Custom voice roast on loop • Maximum anti-scroll energy 🔥',
+    enabled: false,
+    volume: 1.0,
+  },
+  {
     id: 'diwaliRoast',
-    label: 'Diwali Wake-Up Roast',
-    subtitle: 'Custom voice alert on loop • Instant snap-out-of-it',
+    label: 'Diwali Wake-Up Roast (MP3)',
+    subtitle: 'Custom Diwali voice alert on loop • Instant snap-out-of-it 🪔',
     enabled: false,
     volume: 1.0,
   },

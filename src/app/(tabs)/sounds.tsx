@@ -139,6 +139,9 @@ export default function SoundsScreen() {
                     <Text style={[styles.trackName, { color: theme.colors.text }]}>
                       {opt.label}
                     </Text>
+                    {opt.id === 'roast' ? (
+                      <Chip label="Custom WAV • Loop" selected tone="danger" />
+                    ) : null}
                     {opt.id === 'diwaliRoast' ? (
                       <Chip label="Custom MP3 • Loop" selected tone="warning" />
                     ) : null}

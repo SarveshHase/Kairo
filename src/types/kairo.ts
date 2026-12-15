@@ -83,6 +83,7 @@ export interface SleepModeConfig {
 }
 
 export type SoundTrackId =
+  | 'roast'
   | 'diwaliRoast'
   | 'rain'
   | 'brownNoise'

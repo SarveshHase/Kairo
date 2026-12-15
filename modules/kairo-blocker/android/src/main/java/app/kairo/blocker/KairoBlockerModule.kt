@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Process
@@ -16,6 +18,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.Calendar
 
 class KairoBlockerModule : Module() {
+  private var previewPlayer: MediaPlayer? = null
   private val ctx: Context
     get() = appContext.reactContext ?: throw IllegalStateException("React context unavailable")
 
@@ -163,6 +166,69 @@ class KairoBlockerModule : Module() {
     AsyncFunction("isStrictSessionLocked") {
       System.currentTimeMillis() < KairoRulesStore.getStrictUntil(ctx)
     }
+
+    AsyncFunction("playSoundPreview") { soundId: String, loop: Boolean ->
+      stopPreviewPlayer()
+      val rawName = when (soundId) {
+        "roast" -> "kairo_sound_roast"
+        "diwaliRoast" -> "kairo_sound_diwali_roast"
+        "rain" -> "kairo_sound_rain"
+        "brownNoise" -> "kairo_sound_brown_noise"
+        "whiteNoise" -> "kairo_sound_white_noise"
+        "forest" -> "kairo_sound_forest_wind"
+        "binauralAlpha" -> "kairo_sound_binaural_alpha"
+        else -> null
+      } ?: return@AsyncFunction false
+
+      val resId = ctx.resources.getIdentifier(rawName, "raw", ctx.packageName)
+      if (resId == 0) return@AsyncFunction false
+
+      try {
+        val player = MediaPlayer.create(ctx, resId) ?: return@AsyncFunction false
+        player.setAudioAttributes(
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        )
+        player.setVolume(1.0f, 1.0f)
+        player.isLooping = loop
+        player.setOnCompletionListener { mp ->
+          if (loop && previewPlayer === mp) {
+            try {
+              mp.seekTo(0)
+              mp.start()
+            } catch (_: Exception) {
+            }
+          }
+        }
+        player.start()
+        previewPlayer = player
+        true
+      } catch (_: Exception) {
+        stopPreviewPlayer()
+        false
+      }
+    }
+
+    AsyncFunction("stopSoundPreview") {
+      stopPreviewPlayer()
+      true
+    }
+  }
+
+  private fun stopPreviewPlayer() {
+    previewPlayer?.let { player ->
+      try {
+        if (player.isPlaying) player.stop()
+      } catch (_: Exception) {
+      }
+      try {
+        player.release()
+      } catch (_: Exception) {
+      }
+    }
+    previewPlayer = null
   }
 
   private fun isAccessibilityEnabled(context: Context): Boolean {

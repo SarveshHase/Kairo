@@ -10,64 +10,72 @@ interface WittyMessage {
 const NUDGE_BANK: Record<NudgeTone, WittyMessage[]> = {
   gentle: [
     {
-      title: 'A calm morning check-in ☀️',
-      body: 'Start with one 25-minute focus block before checking social feeds.',
+      title: '☀️ Fresh morning, fresh focus!',
+      body: '⏳ Start with one calm 25-min Kairos block before opening social feeds ✨',
     },
     {
-      title: 'Protect your afternoon energy 🌿',
-      body: 'Feeling pulled toward scrolling? Take a 10-second breath and lock in.',
+      title: '🌿 Protect your afternoon energy',
+      body: '🧘 Feeling pulled toward scrolling? Take a 10s breath & lock in with Kai 💜',
     },
     {
-      title: 'Keep your focus streak alive ✨',
-      body: 'Just 15 quiet minutes today keeps your Kairos momentum going.',
+      title: '🔥 Keep your focus streak glowing!',
+      body: '🎯 Just 15 quiet minutes today keeps your winning streak alive ✨',
     },
     {
-      title: 'Wind-down reminder 🌙',
-      body: 'Put the phone down early tonight — tomorrow you will thank you.',
+      title: '🌙 Gentle wind-down check-in',
+      body: '😴 Put the phone down early tonight — tomorrow you will thank yourself 💫',
     },
   ],
   playful: [
     {
-      title: 'Even Zomato cannot deliver lost time 🛵',
-      body: 'Skip the 45-minute Reels order. Cook up a 25-minute Focus Session instead.',
+      title: '🛵 Even Zomato can’t deliver lost time! 😂',
+      body: '📱❌ Skip the 45-min Reels order — cook up a hot 25-min Focus Session instead 🔥',
     },
     {
-      title: 'Kai is watching your streak 👀',
-      body: 'Your focus streak is doing cardio waiting for you. 15 mins to keep it safe!',
+      title: '👀 Kai is staring at your streak right now…',
+      body: '🏃‍♂️💨 Your focus streak is sweating! 15 mins of deep work to keep it safe 🛡️✨',
     },
     {
-      title: 'Breaking news: Reels will still exist later 📰',
-      body: 'Your goals will not wait forever though. Tap to start a quick Pomodoro!',
+      title: '📰 Breaking: Reels will still exist later 😅',
+      body: '🚀 Your dreams won’t wait forever though! Tap Kairo & start a Pomodoro ⏳🔥',
     },
     {
-      title: '2 AM scroll alert incoming 🚨',
-      body: 'Turn on Sleep Mode before "just one more video" becomes sunrise.',
+      title: '🚨 2 AM doomscroll alert incoming! 🦉',
+      body: '🛌 Turn on Sleep Mode before "just one more video" turns into sunrise 🌅💀',
     },
     {
-      title: 'Plot twist: You actually finished your work 🎬',
-      body: 'Open Kairo, hit Begin Session, and become the main character today.',
+      title: '🎬 Plot twist: You actually locked in! 🤩',
+      body: '⚡ Open Kairo, hit Begin Session, and be the main character today 🏆🔥',
+    },
+    {
+      title: '🧠 Brain status: 12% battery, 88% memes 🔋',
+      body: '✨ Recharge with a 25-minute distraction-free study sprint in Kairo! 🎯',
     },
   ],
   roast: [
     {
-      title: 'Duolingo owl called. He is worried about you 🦉',
-      body: 'Zero focus minutes today? Open Kairo before your streak packs its bags.',
+      title: '🦉 Duolingo owl called. He’s disappointed 😤',
+      body: '📉 Zero focus minutes today?! Open Kairo before your streak packs its bags 🧳💀',
     },
     {
-      title: 'Put the Reels down, chief 💀',
-      body: 'You watched 47 strangers dance instead of studying. Time for a Strict Lock.',
+      title: '💀 Put the Reels down, chief! 🚫📱',
+      body: '🤡 You watched 47 strangers dance instead of studying. Time for Strict Lock 🔒🔥',
     },
     {
-      title: 'Your dream future is on hold 📞',
-      body: 'Instagram does not pay your bills. Start a 25m Strict Mode session right now.',
+      title: '📞 Your future self is calling… 🏃‍♂️',
+      body: '💸 Instagram isn’t paying your bills! Start a 25m Strict Mode timer NOW ⚡🎯',
     },
     {
-      title: 'Still awake scrolling? Bold strategy 🤡',
-      body: 'Your brain begged us to lock your apps. Tap Kairo and go to sleep.',
+      title: '🤡 Still scrolling at this hour?! Bold move 💀',
+      body: '🧠 Your brain begged Kairo to lock your apps. Go to sleep! 🌙🛌',
     },
     {
-      title: 'Caught in 4K avoiding deep work 📸',
-      body: 'No excuses. One focused Pomodoro — Kai dares you.',
+      title: '📸 Caught in 4K avoiding deep work! 😂',
+      body: '😤 No excuses — one focused Pomodoro right now. Kai dares you 🔥⏳',
+    },
+    {
+      title: '🚨 Attention thief detected on your phone! 🚔',
+      body: '🛡️ Shorts & Reels are robbing your day. Tap Kairo and take your time back! 💪🔥',
     },
   ],
 };
@@ -91,11 +99,13 @@ export async function syncWittyNudgeSchedules(config: WittyNudgesConfig): Promis
   const Notifications = getNotificationsModule();
   if (!Notifications) return false;
 
-  // Cancel previously scheduled Kairo witty nudges (leaving Focus Timer notifications untouched)
   try {
     const existing = await Notifications.getAllScheduledNotificationsAsync();
     for (const req of existing) {
-      if (req.content.data && (req.content.data as Record<string, unknown>).kairoKind === 'witty_nudge') {
+      if (
+        req.content.data &&
+        (req.content.data as Record<string, unknown>).kairoKind === 'witty_nudge'
+      ) {
         await Notifications.cancelScheduledNotificationAsync(req.identifier);
       }
     }
@@ -134,7 +144,7 @@ export async function syncWittyNudgeSchedules(config: WittyNudgesConfig): Promis
         },
       });
     } catch {
-      // Ignore individual schedule failures
+      // Ignore individual schedule errors
     }
   }
 

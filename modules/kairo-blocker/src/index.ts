@@ -29,6 +29,8 @@ interface KairoNativeModuleSpec {
   startStrictSession(durationSeconds: number, preventUninstall: boolean): Promise<boolean>;
   stopStrictSession(): Promise<boolean>;
   isStrictSessionLocked(): Promise<boolean>;
+  playSoundPreview?: (soundId: string, loop: boolean) => Promise<boolean>;
+  stopSoundPreview?: () => Promise<boolean>;
 }
 
 function loadNativeModule(): KairoNativeModuleSpec | null {
@@ -126,6 +128,28 @@ export const KairoBlocker = {
 
   async isStrictSessionLocked(): Promise<boolean> {
     if (nativeMod) return nativeMod.isStrictSessionLocked();
+    return false;
+  },
+
+  async playSoundPreview(soundId: string, loop: boolean = true): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.playSoundPreview === 'function') {
+      try {
+        return await nativeMod.playSoundPreview(soundId, loop);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async stopSoundPreview(): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.stopSoundPreview === 'function') {
+      try {
+        return await nativeMod.stopSoundPreview();
+      } catch {
+        return false;
+      }
+    }
     return false;
   },
 };

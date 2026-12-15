@@ -47,6 +47,8 @@ class KairoOverlayService : Service() {
   private var timer: CountDownTimer? = null
   private var guardianView: KairoGuardianView? = null
   private var mediaPlayer: MediaPlayer? = null
+  private var currentTargetPkg: String? = null
+  private var currentIsHardBlock: Boolean = false
 
   private val calmQuotes = listOf(
     "A 5-second pause beats a 45-minute scroll.",
@@ -67,7 +69,18 @@ class KairoOverlayService : Service() {
     val soundId = intent?.getStringExtra("blockSoundId") ?: rules.blockSoundId
     val soundLoop = intent?.getBooleanExtra("blockSoundLoop", rules.blockSoundLoop) ?: rules.blockSoundLoop
 
+    // CRITICAL: If the same block overlay is ALREADY displayed, do NOT tear it down or restart audio!
+    // Keep the overlay & looping MediaPlayer playing continuously until the user presses "Return to Focus".
+    if (overlayView != null && currentIsHardBlock == isHardBlock && currentTargetPkg == targetPkg) {
+      if (isHardBlock && soundEnabled && soundId != "none" && mediaPlayer == null) {
+        startBlockAlertAudio(soundId, soundLoop)
+      }
+      return START_NOT_STICKY
+    }
+
     removeOverlay()
+    currentTargetPkg = targetPkg
+    currentIsHardBlock = isHardBlock
     showOverlay(targetPkg, isHardBlock, pauseSeconds, message)
     if (isHardBlock && soundEnabled && soundId != "none") {
       startBlockAlertAudio(soundId, soundLoop)
@@ -77,6 +90,7 @@ class KairoOverlayService : Service() {
 
   private fun mapSoundIdToRawName(soundId: String): String? {
     return when (soundId) {
+      "roast" -> "kairo_sound_roast"
       "diwaliRoast" -> "kairo_sound_diwali_roast"
       "rain" -> "kairo_sound_rain"
       "brownNoise" -> "kairo_sound_brown_noise"
@@ -94,20 +108,27 @@ class KairoOverlayService : Service() {
     if (resId == 0) return
 
     try {
-      val afd = resources.openRawResourceFd(resId) ?: return
-      val player = MediaPlayer().apply {
-        setAudioAttributes(
-          AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-        )
-        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-        isLooping = loop
-        prepare()
-        start()
+      // MediaPlayer.create handles raw resources cleanly across all Android OEMs & APK compression modes
+      val player = MediaPlayer.create(this, resId) ?: return
+      player.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_MEDIA)
+          .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+          .build()
+      )
+      player.setVolume(1.0f, 1.0f)
+      player.isLooping = loop
+      // Fallback completion listener guarantees short 1-2s WAV/MP3 clips loop reliably on MIUI/OnePlus/Samsung
+      player.setOnCompletionListener { mp ->
+        if (loop && overlayView != null) {
+          try {
+            mp.seekTo(0)
+            mp.start()
+          } catch (_: Exception) {
+          }
+        }
       }
-      afd.close()
+      player.start()
       mediaPlayer = player
     } catch (_: Exception) {
       stopBlockAlertAudio()
@@ -519,6 +540,8 @@ class KairoOverlayService : Service() {
 
   private fun removeOverlay() {
     stopBlockAlertAudio()
+    currentTargetPkg = null
+    currentIsHardBlock = false
     timer?.cancel()
     timer = null
     guardianView?.stopAnimation()
