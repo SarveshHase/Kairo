@@ -9,6 +9,7 @@ import {
   SectionHeader,
   SettingSwitchRow,
 } from '@/components/ui';
+import { hapticSelection } from '@/services/haptics';
 import {
   WEEKDAY_SHORT,
   formatTimeOfDay,
@@ -17,6 +18,7 @@ import {
 } from '@/services/rulesEngine';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
 
 export default function SchedulesScreen() {
   const theme = useKairoTheme();
@@ -55,7 +57,7 @@ export default function SchedulesScreen() {
   };
 
   const handleSaveSchedule = () => {
-    const cleanName = draftName.trim() || 'Focus Block';
+    const cleanName = draftName.trim() || 'Focus block';
     addSchedule({
       name: cleanName,
       days: draftDays.length > 0 ? draftDays : [1, 2, 3, 4, 5],
@@ -69,174 +71,221 @@ export default function SchedulesScreen() {
     setComposerOpen(false);
   };
 
-  const shiftMinutes = (current: number, delta: number) => ((current + delta) % 1440 + 1440) % 1440;
+  const shiftMinutes = (current: number, delta: number) =>
+    (((current + delta) % 1440) + 1440) % 1440;
 
   return (
     <ScreenContainer>
       <View>
-        <Text style={[styles.title, { color: theme.colors.text }]}>Schedules & Sleep</Text>
+        <Text style={[styles.title, { color: theme.colors.text }]}>Schedules</Text>
         <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          Automated study routines and zero-doomscroll bedtime locks
+          Automated focus blocks and bedtime locks
         </Text>
       </View>
 
-      {/* Sleep Mode Card */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="Sleep Mode"
-          subtitle={
-            sleepActive
-              ? 'Active now — selected apps locked until wake time'
-              : 'Automatically locks selected apps at bedtime'
-          }
-          right={
-            <Moon
-              size={22}
-              color={sleepActive ? theme.colors.warning : theme.colors.accent}
-            />
-          }
-        />
+      {/* Sleep Mode */}
+      <Card style={styles.listCard}>
+        <View style={styles.cardHeadPad}>
+          <SectionHeader
+            title="Sleep mode"
+            subtitle={
+              sleepActive
+                ? `Active now until ${formatTimeOfDay(sleepMode.wakeMinutes)}`
+                : 'Locks selected apps overnight on your schedule'
+            }
+            right={
+              <Moon
+                size={20}
+                color={sleepActive ? theme.colors.warning : theme.colors.accent}
+              />
+            }
+          />
+          <SettingSwitchRow
+            title="Bedtime lock"
+            subtitle={`${formatTimeOfDay(sleepMode.bedtimeMinutes)} – ${formatTimeOfDay(sleepMode.wakeMinutes)}`}
+            value={sleepMode.enabled}
+            onValueChange={(enabled) => updateSleepMode({ enabled })}
+          />
+        </View>
 
-        <SettingSwitchRow
-          title="Enable Bedtime Lock"
-          subtitle={`${formatTimeOfDay(sleepMode.bedtimeMinutes)} → ${formatTimeOfDay(sleepMode.wakeMinutes)}`}
-          value={sleepMode.enabled}
-          onValueChange={(enabled) => updateSleepMode({ enabled })}
-        />
-
-        <View style={styles.timeRow}>
-          <View
-            style={[
-              styles.timeBox,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-              },
-            ]}>
-            <Text style={[styles.timeBoxLabel, { color: theme.colors.textMuted }]}>BEDTIME</Text>
-            <Text style={[styles.timeBoxVal, { color: theme.colors.text }]}>
+        {/* Bedtime / Wake up split band */}
+        <View style={[styles.timeSplit, { borderTopColor: theme.colors.border }]}>
+          <View style={[styles.timeCol, { borderRightColor: theme.colors.border, borderRightWidth: 1 }]}>
+            <Text style={[styles.timeLabel, { color: theme.colors.textSecondary }]}>Bedtime</Text>
+            <Text style={[styles.timeVal, { color: theme.colors.text }]}>
               {formatTimeOfDay(sleepMode.bedtimeMinutes)}
             </Text>
             <View style={styles.stepperRow}>
               <Pressable
-                onPress={() =>
+                accessibilityRole="button"
+                accessibilityLabel="Earlier bedtime"
+                onPress={() => {
+                  hapticSelection();
                   updateSleepMode({
                     bedtimeMinutes: shiftMinutes(sleepMode.bedtimeMinutes, -15),
-                  })
-                }
-                style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
-                <Minus size={14} color={theme.colors.text} />
+                  });
+                }}
+                style={[
+                  styles.stepBtn,
+                  {
+                    backgroundColor: theme.colors.surfaceElevated,
+                    borderColor: theme.colors.border,
+                  },
+                ]}>
+                <Minus size={15} color={theme.colors.text} />
               </Pressable>
               <Pressable
-                onPress={() =>
+                accessibilityRole="button"
+                accessibilityLabel="Later bedtime"
+                onPress={() => {
+                  hapticSelection();
                   updateSleepMode({
                     bedtimeMinutes: shiftMinutes(sleepMode.bedtimeMinutes, 15),
-                  })
-                }
-                style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
-                <Plus size={14} color={theme.colors.text} />
+                  });
+                }}
+                style={[
+                  styles.stepBtn,
+                  {
+                    backgroundColor: theme.colors.surfaceElevated,
+                    borderColor: theme.colors.border,
+                  },
+                ]}>
+                <Plus size={15} color={theme.colors.text} />
               </Pressable>
             </View>
           </View>
 
-          <View
-            style={[
-              styles.timeBox,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-              },
-            ]}>
-            <Text style={[styles.timeBoxLabel, { color: theme.colors.textMuted }]}>WAKE UP</Text>
-            <Text style={[styles.timeBoxVal, { color: theme.colors.text }]}>
+          <View style={styles.timeCol}>
+            <Text style={[styles.timeLabel, { color: theme.colors.textSecondary }]}>Wake up</Text>
+            <Text style={[styles.timeVal, { color: theme.colors.text }]}>
               {formatTimeOfDay(sleepMode.wakeMinutes)}
             </Text>
             <View style={styles.stepperRow}>
               <Pressable
-                onPress={() =>
+                accessibilityRole="button"
+                accessibilityLabel="Earlier wake up"
+                onPress={() => {
+                  hapticSelection();
                   updateSleepMode({
                     wakeMinutes: shiftMinutes(sleepMode.wakeMinutes, -15),
-                  })
-                }
-                style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
-                <Minus size={14} color={theme.colors.text} />
+                  });
+                }}
+                style={[
+                  styles.stepBtn,
+                  {
+                    backgroundColor: theme.colors.surfaceElevated,
+                    borderColor: theme.colors.border,
+                  },
+                ]}>
+                <Minus size={15} color={theme.colors.text} />
               </Pressable>
               <Pressable
-                onPress={() =>
+                accessibilityRole="button"
+                accessibilityLabel="Later wake up"
+                onPress={() => {
+                  hapticSelection();
                   updateSleepMode({
                     wakeMinutes: shiftMinutes(sleepMode.wakeMinutes, 15),
-                  })
-                }
-                style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
-                <Plus size={14} color={theme.colors.text} />
+                  });
+                }}
+                style={[
+                  styles.stepBtn,
+                  {
+                    backgroundColor: theme.colors.surfaceElevated,
+                    borderColor: theme.colors.border,
+                  },
+                ]}>
+                <Plus size={15} color={theme.colors.text} />
               </Pressable>
             </View>
           </View>
         </View>
 
-        <Text style={[styles.subLabel, { color: theme.colors.textMuted }]}>
-          APPS LOCKED DURING SLEEP MODE
-        </Text>
-        <View style={styles.daysRow}>
-          {apps.map((app) => (
-            <Chip
-              key={app.id}
-              label={app.displayName}
-              selected={sleepMode.blockedAppIds.includes(app.id)}
-              onPress={() => toggleSleepModeApp(app.id)}
-            />
-          ))}
+        {/* Apps locked during sleep */}
+        <View style={[styles.bandPad, { borderTopColor: theme.colors.border }]}>
+          <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
+            Apps locked overnight
+          </Text>
+          <View style={styles.chipsRow}>
+            {apps.map((app) => (
+              <Chip
+                key={app.id}
+                label={app.displayName}
+                selected={sleepMode.blockedAppIds.includes(app.id)}
+                onPress={() => toggleSleepModeApp(app.id)}
+              />
+            ))}
+          </View>
         </View>
 
-        <SettingSwitchRow
-          title="Auto Amber Night Theme"
-          subtitle="Switches UI to warm zero-blue-light Amber palette during Sleep Mode"
-          value={sleepMode.autoAmberTheme}
-          onValueChange={(autoAmberTheme) => updateSleepMode({ autoAmberTheme })}
-        />
-        <SettingSwitchRow
-          title="Strict Bedtime Lock"
-          subtitle="Prevents unlocking apps until morning alarm"
-          value={sleepMode.strictLock}
-          onValueChange={(strictLock) => updateSleepMode({ strictLock })}
-        />
+        <View style={[styles.bandPad, { borderTopColor: theme.colors.border }]}>
+          <SettingSwitchRow
+            title="Warm night theme"
+            subtitle="Switches to Amber Night during sleep hours"
+            value={sleepMode.autoAmberTheme}
+            onValueChange={(autoAmberTheme) => updateSleepMode({ autoAmberTheme })}
+          />
+          <SettingSwitchRow
+            borderTop
+            title="Strict bedtime lock"
+            subtitle="Prevents unlocking apps before wake time"
+            value={sleepMode.strictLock}
+            onValueChange={(strictLock) => updateSleepMode({ strictLock })}
+          />
+        </View>
       </Card>
 
       {/* Recurring Smart Schedules */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="Smart Schedules"
-          subtitle="Unlimited automated study, work, and lecture routines"
-          right={
-            <Pressable
-              onPress={() => {
-                if (!composerOpen) {
-                  setDraftAppIds(apps.map((a) => a.id));
-                }
-                setComposerOpen((prev) => !prev);
-              }}
-              style={[styles.newBtn, { backgroundColor: theme.colors.accentSoft }]}>
-              <Plus size={15} color={theme.colors.accent} />
-              <Text style={[styles.newBtnText, { color: theme.colors.accent }]}>
-                {composerOpen ? 'Close' : 'New'}
-              </Text>
-            </Pressable>
-          }
-        />
+      <Card style={styles.listCard}>
+        <View style={styles.cardHeadPad}>
+          <SectionHeader
+            title="Smart schedules"
+            subtitle="Recurring blocks for lectures, deep work, and study"
+            right={
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  hapticSelection();
+                  if (!composerOpen) {
+                    setDraftAppIds(apps.map((a) => a.id));
+                  }
+                  setComposerOpen((prev) => !prev);
+                }}
+                style={[
+                  styles.newBtn,
+                  {
+                    backgroundColor: composerOpen
+                      ? theme.colors.surfaceElevated
+                      : theme.colors.accentSoft,
+                    borderColor: composerOpen ? theme.colors.border : theme.colors.accent,
+                  },
+                ]}>
+                {!composerOpen ? <Plus size={15} color={theme.colors.accent} /> : null}
+                <Text
+                  style={[
+                    styles.newBtnText,
+                    { color: composerOpen ? theme.colors.text : theme.colors.accent },
+                  ]}>
+                  {composerOpen ? 'Close' : 'New'}
+                </Text>
+              </Pressable>
+            }
+          />
+        </View>
 
         {composerOpen ? (
           <View
             style={[
-              styles.composer,
+              styles.composerBand,
               {
                 backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
+                borderTopColor: theme.colors.border,
               },
             ]}>
             <TextInput
               value={draftName}
               onChangeText={setDraftName}
-              placeholder="Schedule name (e.g. College Lectures)"
+              placeholder="Schedule name (e.g. Morning lectures)"
               placeholderTextColor={theme.colors.textMuted}
               style={[
                 styles.input,
@@ -248,47 +297,79 @@ export default function SchedulesScreen() {
               ]}
             />
 
-            <View style={styles.timeRow}>
-              <View style={styles.inlineTime}>
-                <Text style={[styles.timeBoxLabel, { color: theme.colors.textMuted }]}>START</Text>
+            <View style={styles.draftTimeRow}>
+              <View style={styles.draftTimeCol}>
+                <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>Start</Text>
                 <View style={styles.stepperRow}>
                   <Pressable
-                    onPress={() => setDraftStart((m) => shiftMinutes(m, -30))}
-                    style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
+                    accessibilityRole="button"
+                    accessibilityLabel="Earlier start time"
+                    onPress={() => {
+                      hapticSelection();
+                      setDraftStart((m) => shiftMinutes(m, -30));
+                    }}
+                    style={[
+                      styles.stepBtnSmall,
+                      { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                    ]}>
                     <Minus size={14} color={theme.colors.text} />
                   </Pressable>
-                  <Text style={[styles.inlineTimeVal, { color: theme.colors.text }]}>
+                  <Text style={[styles.draftTimeVal, { color: theme.colors.text }]}>
                     {formatTimeOfDay(draftStart)}
                   </Text>
                   <Pressable
-                    onPress={() => setDraftStart((m) => shiftMinutes(m, 30))}
-                    style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
+                    accessibilityRole="button"
+                    accessibilityLabel="Later start time"
+                    onPress={() => {
+                      hapticSelection();
+                      setDraftStart((m) => shiftMinutes(m, 30));
+                    }}
+                    style={[
+                      styles.stepBtnSmall,
+                      { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                    ]}>
                     <Plus size={14} color={theme.colors.text} />
                   </Pressable>
                 </View>
               </View>
 
-              <View style={styles.inlineTime}>
-                <Text style={[styles.timeBoxLabel, { color: theme.colors.textMuted }]}>END</Text>
+              <View style={styles.draftTimeCol}>
+                <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>End</Text>
                 <View style={styles.stepperRow}>
                   <Pressable
-                    onPress={() => setDraftEnd((m) => shiftMinutes(m, -30))}
-                    style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
+                    accessibilityRole="button"
+                    accessibilityLabel="Earlier end time"
+                    onPress={() => {
+                      hapticSelection();
+                      setDraftEnd((m) => shiftMinutes(m, -30));
+                    }}
+                    style={[
+                      styles.stepBtnSmall,
+                      { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                    ]}>
                     <Minus size={14} color={theme.colors.text} />
                   </Pressable>
-                  <Text style={[styles.inlineTimeVal, { color: theme.colors.text }]}>
+                  <Text style={[styles.draftTimeVal, { color: theme.colors.text }]}>
                     {formatTimeOfDay(draftEnd)}
                   </Text>
                   <Pressable
-                    onPress={() => setDraftEnd((m) => shiftMinutes(m, 30))}
-                    style={[styles.stepBtn, { backgroundColor: theme.colors.surface }]}>
+                    accessibilityRole="button"
+                    accessibilityLabel="Later end time"
+                    onPress={() => {
+                      hapticSelection();
+                      setDraftEnd((m) => shiftMinutes(m, 30));
+                    }}
+                    style={[
+                      styles.stepBtnSmall,
+                      { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                    ]}>
                     <Plus size={14} color={theme.colors.text} />
                   </Pressable>
                 </View>
               </View>
             </View>
 
-            <View style={styles.daysRow}>
+            <View style={styles.chipsRow}>
               {WEEKDAY_SHORT.map((label, idx) => (
                 <Chip
                   key={label}
@@ -299,90 +380,101 @@ export default function SchedulesScreen() {
               ))}
             </View>
 
-            <Text style={[styles.subLabel, { color: theme.colors.textMuted }]}>
-              APPS TO BLOCK
-            </Text>
-            <View style={styles.daysRow}>
-              {apps.map((app) => (
-                <Chip
-                  key={app.id}
-                  label={app.displayName}
-                  selected={draftAppIds.includes(app.id)}
-                  onPress={() => toggleDraftApp(app.id)}
-                />
-              ))}
+            <View style={{ gap: SPACE.sm }}>
+              <Text style={[styles.fieldLabel, { color: theme.colors.textSecondary }]}>
+                Apps to block
+              </Text>
+              <View style={styles.chipsRow}>
+                {apps.map((app) => (
+                  <Chip
+                    key={app.id}
+                    label={app.displayName}
+                    selected={draftAppIds.includes(app.id)}
+                    onPress={() => toggleDraftApp(app.id)}
+                  />
+                ))}
+              </View>
             </View>
 
             <SettingSwitchRow
-              title="Enforce Strict Mode"
+              title="Enforce strict mode"
+              subtitle="Prevents editing or turning off during active hours"
               value={draftStrict}
               onValueChange={setDraftStrict}
             />
 
             <PrimaryButton
-              label="Save Schedule"
+              label="Save schedule"
               icon={<CalendarClock size={16} color={theme.colors.accentText} />}
               onPress={handleSaveSchedule}
             />
           </View>
         ) : null}
 
-        <View style={styles.scheduleList}>
-          {schedules.map((sc) => {
-            const active = isScheduleCurrentlyActive(sc);
-            return (
-              <View
-                key={sc.id}
-                style={[styles.scheduleItem, { borderColor: theme.colors.border }]}>
-                <View style={styles.scheduleTop}>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.scheduleTitleRow}>
-                      <Text style={[styles.scheduleName, { color: theme.colors.text }]}>
-                        {sc.name}
-                      </Text>
-                      {active ? <Chip label="Active" selected tone="success" /> : null}
-                      <Chip
-                        label={sc.strictMode ? 'Strict' : 'Normal'}
-                        selected={sc.strictMode}
-                        tone="danger"
-                        onPress={() => toggleScheduleStrict(sc.id)}
-                      />
-                    </View>
-                    <Text style={[styles.scheduleTime, { color: theme.colors.textSecondary }]}>
-                      {formatTimeOfDay(sc.startMinutes)} – {formatTimeOfDay(sc.endMinutes)}
+        {schedules.map((sc) => {
+          const active = isScheduleCurrentlyActive(sc);
+          return (
+            <View
+              key={sc.id}
+              style={[styles.scheduleRow, { borderTopColor: theme.colors.border }]}>
+              <View style={styles.scheduleTop}>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.scheduleTitleRow}>
+                    <Text style={[styles.scheduleName, { color: theme.colors.text }]}>
+                      {sc.name}
                     </Text>
-                    <Text style={[styles.scheduleDays, { color: theme.colors.textMuted }]}>
-                      {sc.days.map((d) => WEEKDAY_SHORT[d]).join(', ')} • {sc.blockedAppIds.length}{' '}
-                      apps
-                    </Text>
-                  </View>
-
-                  <Switch
-                    value={sc.enabled}
-                    onValueChange={() => toggleSchedule(sc.id)}
-                    trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
-                    thumbColor="#FFFFFF"
-                  />
-
-                  <Pressable onPress={() => deleteSchedule(sc.id)} style={{ padding: 6 }}>
-                    <Trash2 size={16} color={theme.colors.textMuted} />
-                  </Pressable>
-                </View>
-
-                <View style={[styles.daysRow, { marginTop: 10 }]}>
-                  {apps.map((app) => (
+                    {active ? <Chip label="Active" selected tone="success" /> : null}
                     <Chip
-                      key={app.id}
-                      label={app.displayName}
-                      selected={sc.blockedAppIds.includes(app.id)}
-                      onPress={() => toggleScheduleApp(sc.id, app.id)}
+                      label={sc.strictMode ? 'Strict' : 'Normal'}
+                      selected={sc.strictMode}
+                      tone="danger"
+                      onPress={() => toggleScheduleStrict(sc.id)}
                     />
-                  ))}
+                  </View>
+                  <Text style={[styles.scheduleTime, { color: theme.colors.textSecondary }]}>
+                    {formatTimeOfDay(sc.startMinutes)} – {formatTimeOfDay(sc.endMinutes)}
+                  </Text>
+                  <Text style={[styles.scheduleDays, { color: theme.colors.textMuted }]}>
+                    {sc.days.map((d) => WEEKDAY_SHORT[d]).join(', ')} · {sc.blockedAppIds.length}{' '}
+                    apps
+                  </Text>
                 </View>
+
+                <Switch
+                  value={sc.enabled}
+                  onValueChange={() => {
+                    hapticSelection();
+                    toggleSchedule(sc.id);
+                  }}
+                  trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
+                  thumbColor="#FFFFFF"
+                />
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${sc.name}`}
+                  onPress={() => {
+                    hapticSelection();
+                    deleteSchedule(sc.id);
+                  }}
+                  style={styles.deleteBtn}>
+                  <Trash2 size={16} color={theme.colors.textMuted} />
+                </Pressable>
               </View>
-            );
-          })}
-        </View>
+
+              <View style={styles.chipsRow}>
+                {apps.map((app) => (
+                  <Chip
+                    key={app.id}
+                    label={app.displayName}
+                    selected={sc.blockedAppIds.includes(app.id)}
+                    onPress={() => toggleScheduleApp(sc.id, app.id)}
+                  />
+                ))}
+              </View>
+            </View>
+          );
+        })}
       </Card>
     </ScreenContainer>
   );
@@ -390,124 +482,154 @@ export default function SchedulesScreen() {
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 2,
+    lineHeight: 20,
   },
-  card: {
-    gap: 14,
+  listCard: {
+    padding: 0,
+    overflow: 'hidden',
   },
-  subLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
+  cardHeadPad: {
+    padding: SPACE.lg,
+    gap: SPACE.md,
   },
-  timeRow: {
+  bandPad: {
+    borderTopWidth: 1,
+    padding: SPACE.lg,
+    gap: SPACE.md,
+  },
+  timeSplit: {
     flexDirection: 'row',
-    gap: 10,
+    borderTopWidth: 1,
   },
-  timeBox: {
+  timeCol: {
     flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
     alignItems: 'center',
-    gap: 6,
+    paddingVertical: SPACE.lg,
+    paddingHorizontal: SPACE.md,
+    gap: SPACE.sm,
   },
-  timeBoxLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
+  timeLabel: {
+    fontSize: 13,
+    fontWeight: '600',
   },
-  timeBoxVal: {
-    fontSize: 18,
-    fontWeight: '800',
+  timeVal: {
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    fontVariant: ['tabular-nums'],
   },
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
+    gap: SPACE.sm,
   },
   stepBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  newBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  composer: {
-    borderRadius: 16,
+  stepBtnSmall: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  input: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  inlineTime: {
-    flex: 1,
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
   },
-  inlineTimeVal: {
+  fieldLabel: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
-  daysRow: {
+  chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: SPACE.sm,
   },
-  scheduleList: {
-    gap: 12,
+  newBtn: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
   },
-  scheduleItem: {
+  newBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  composerBand: {
     borderTopWidth: 1,
-    paddingTop: 12,
+    padding: SPACE.lg,
+    gap: SPACE.md,
+  },
+  input: {
+    minHeight: 46,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    fontSize: 15,
+  },
+  draftTimeRow: {
+    flexDirection: 'row',
+    gap: SPACE.md,
+  },
+  draftTimeCol: {
+    flex: 1,
+    alignItems: 'center',
+    gap: SPACE.sm,
+  },
+  draftTimeVal: {
+    fontSize: 14,
+    fontWeight: '700',
+    minWidth: 68,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  scheduleRow: {
+    borderTopWidth: 1,
+    padding: SPACE.lg,
+    gap: SPACE.md,
   },
   scheduleTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACE.sm,
   },
   scheduleTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: SPACE.sm,
   },
   scheduleName: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
   scheduleTime: {
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 4,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   scheduleDays: {
-    fontSize: 12,
+    fontSize: 13,
     marginTop: 2,
+  },
+  deleteBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

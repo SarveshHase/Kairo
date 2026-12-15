@@ -53,8 +53,9 @@ function RootNavigator() {
           options={{
             presentation: 'modal',
             headerShown: true,
-            title: 'Settings & Themes',
-            headerStyle: { backgroundColor: theme.colors.surface },
+            title: 'Settings',
+            headerStyle: { backgroundColor: theme.colors.bg },
+            headerShadowVisible: false,
             headerTintColor: theme.colors.text,
           }}
         />

@@ -1,8 +1,9 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Volume2, VolumeX, X, Minus, Plus } from 'lucide-react-native';
-import { Card, PrimaryButton, SettingSwitchRow } from '@/components/ui';
+import { PrimaryButton, SettingSwitchRow } from '@/components/ui';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
 import { useKairoStore } from '@/store/useKairoStore';
 import { hapticSelection } from '@/services/haptics';
 
@@ -31,16 +32,21 @@ export function SoundMixerModal({
             { backgroundColor: theme.colors.bg, borderColor: theme.colors.border },
           ]}>
           <View style={styles.header}>
-            <View>
-              <Text style={[styles.title, { color: theme.colors.text }]}>Focus Soundscapes</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.title, { color: theme.colors.text }]}>Focus soundscapes</Text>
               <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-                100% offline synthesized audio • Mix multiple layers freely
+                Mix offline audio layers while your focus timer runs
               </Text>
             </View>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close sound mixer"
               onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
-              <X size={20} color={theme.colors.text} />
+              style={[
+                styles.closeBtn,
+                { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+              ]}>
+              <X size={18} color={theme.colors.text} />
             </Pressable>
           </View>
 
@@ -48,7 +54,9 @@ export function SoundMixerModal({
             {sounds.map((track) => {
               const pct = Math.round(track.volume * 100);
               return (
-                <Card key={track.id} style={styles.trackCard}>
+                <View
+                  key={track.id}
+                  style={[styles.trackRow, { borderTopColor: theme.colors.border }]}>
                   <SettingSwitchRow
                     title={track.label}
                     subtitle={track.subtitle}
@@ -58,13 +66,17 @@ export function SoundMixerModal({
                   {track.enabled ? (
                     <View style={styles.volRow}>
                       <Pressable
+                        accessibilityRole="button"
                         onPress={() => {
                           hapticSelection();
                           setSoundVolume(track.id, track.volume - 0.1);
                         }}
                         style={[
                           styles.stepBtn,
-                          { backgroundColor: theme.colors.surfaceElevated },
+                          {
+                            backgroundColor: theme.colors.surfaceElevated,
+                            borderColor: theme.colors.border,
+                          },
                         ]}>
                         <Minus size={14} color={theme.colors.text} />
                       </Pressable>
@@ -84,13 +96,17 @@ export function SoundMixerModal({
                         />
                       </View>
                       <Pressable
+                        accessibilityRole="button"
                         onPress={() => {
                           hapticSelection();
                           setSoundVolume(track.id, track.volume + 0.1);
                         }}
                         style={[
                           styles.stepBtn,
-                          { backgroundColor: theme.colors.surfaceElevated },
+                          {
+                            backgroundColor: theme.colors.surfaceElevated,
+                            borderColor: theme.colors.border,
+                          },
                         ]}>
                         <Plus size={14} color={theme.colors.text} />
                       </Pressable>
@@ -99,17 +115,18 @@ export function SoundMixerModal({
                       </Text>
                     </View>
                   ) : null}
-                </Card>
+                </View>
               );
             })}
           </ScrollView>
 
           <View style={styles.footer}>
             <PrimaryButton
-              label={isAudioPlaying ? 'Mute Ambient Audio' : 'Play Ambient Mix'}
+              label={isAudioPlaying ? 'Mute focus mix' : 'Play focus mix'}
+              variant={isAudioPlaying ? 'danger' : 'primary'}
               icon={
                 isAudioPlaying ? (
-                  <VolumeX size={18} color={theme.colors.accentText} />
+                  <VolumeX size={18} color={theme.colors.danger} />
                 ) : (
                   <Volume2 size={18} color={theme.colors.accentText} />
                 )
@@ -127,75 +144,77 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: 'rgba(5, 8, 14, 0.72)',
   },
   sheet: {
     maxHeight: '84%',
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    borderTopLeftRadius: RADIUS.lg,
+    borderTopRightRadius: RADIUS.lg,
     borderTopWidth: 1,
-    padding: 20,
-    gap: 14,
+    padding: SPACE.lg,
+    gap: SPACE.md,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 12,
+    gap: SPACE.md,
   },
   title: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   subtitle: {
-    fontSize: 12,
-    marginTop: 3,
+    fontSize: 13,
+    marginTop: 2,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   list: {
-    gap: 10,
-    paddingBottom: 8,
+    paddingBottom: SPACE.sm,
   },
-  trackCard: {
-    padding: 12,
-    gap: 10,
+  trackRow: {
+    paddingVertical: SPACE.md,
+    borderTopWidth: 1,
+    gap: SPACE.sm,
   },
   volRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingTop: 4,
+    gap: SPACE.sm,
   },
   stepBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   volBarTrack: {
     flex: 1,
-    height: 8,
-    borderRadius: 4,
+    height: 6,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   volBarFill: {
     height: '100%',
-    borderRadius: 4,
+    borderRadius: 3,
   },
   pctText: {
-    width: 38,
+    width: 42,
     textAlign: 'right',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   footer: {
-    paddingTop: 4,
+    paddingTop: SPACE.xs,
   },
 });

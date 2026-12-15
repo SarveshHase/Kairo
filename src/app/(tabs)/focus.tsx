@@ -17,6 +17,7 @@ import { SoundMixerModal } from '@/components/SoundMixerModal';
 import {
   Card,
   Chip,
+  Hairline,
   PrimaryButton,
   ScreenContainer,
   SectionHeader,
@@ -31,6 +32,7 @@ import {
 import { formatTimerClock } from '@/services/rulesEngine';
 import { FOCUS_TAGS, useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
 import type { FocusMode } from '@/types/kairo';
 
 export default function FocusTimerScreen() {
@@ -69,7 +71,6 @@ export default function FocusTimerScreen() {
     standaloneStrictLocked ||
     (activeTimer && activeTimer.isRunning ? activeTimer.strictMode : strictMode.enabled);
 
-  // Refresh standalone strict lock clock even when timer is idle
   useEffect(() => {
     if (!strictMode.activeUntilTimestamp) return;
     const id = setInterval(() => setNowMs(Date.now()), 15_000);
@@ -142,7 +143,6 @@ export default function FocusTimerScreen() {
     clearActiveTimer,
   ]);
 
-  // Keep screen awake while running
   useEffect(() => {
     if (Platform.OS === 'web') return;
     if (isRunning) {
@@ -155,7 +155,6 @@ export default function FocusTimerScreen() {
     };
   }, [isRunning]);
 
-  // Sync ambient sound engine
   useEffect(() => {
     ambientAudio.syncTracks(sounds, audioEnabled).catch(() => {});
   }, [sounds, audioEnabled]);
@@ -166,7 +165,6 @@ export default function FocusTimerScreen() {
     };
   }, []);
 
-  // Persisted wall-clock ticker (survives screen lock, app close, and full phone reboot!)
   useEffect(() => {
     if (!isRunning || !activeTimer) return;
 
@@ -232,8 +230,8 @@ export default function FocusTimerScreen() {
       hapticWarning();
       if (Platform.OS !== 'web') {
         Alert.alert(
-          'Strict Mode Active',
-          'No-loophole strict lock is active. Finish your session to unlock apps and end the timer.'
+          'Strict mode active',
+          'Finish this focus block to unlock apps and end the timer.'
         );
       }
       return;
@@ -316,20 +314,19 @@ export default function FocusTimerScreen() {
   return (
     <ScreenContainer>
       <View style={styles.headerRow}>
-        <View>
-          <Text style={[styles.title, { color: theme.colors.text }]}>Focus Studio</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.title, { color: theme.colors.text }]}>Focus</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-            Survives phone restarts • Offline ambient audio
+            Timers continue across screen lock and restart
           </Text>
         </View>
         <Pressable
+          accessibilityRole="button"
           onPress={() => setSoundModalOpen(true)}
           style={[
-            styles.soundPill,
+            styles.soundBtn,
             {
-              backgroundColor: audioEnabled
-                ? theme.colors.accentSoft
-                : theme.colors.surface,
+              backgroundColor: audioEnabled ? theme.colors.accentSoft : theme.colors.surface,
               borderColor: audioEnabled ? theme.colors.accent : theme.colors.border,
             },
           ]}>
@@ -340,67 +337,68 @@ export default function FocusTimerScreen() {
           )}
           <Text
             style={[
-              styles.soundPillText,
-              { color: audioEnabled ? theme.colors.accent : theme.colors.textSecondary },
+              styles.soundBtnText,
+              { color: audioEnabled ? theme.colors.accent : theme.colors.text },
             ]}>
-            {audioEnabled ? `${activeTracksCount} Playing` : 'Sounds'}
+            {audioEnabled ? `${activeTracksCount} on` : 'Sounds'}
           </Text>
         </Pressable>
       </View>
 
-      {/* Mode Switcher */}
-      <View style={styles.modeRow}>
+      {/* Clean Segmented Control */}
+      <View
+        style={[
+          styles.segmented,
+          { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+        ]}>
         {(
           [
             { id: 'pomodoro', label: 'Pomodoro' },
             { id: 'countdown', label: 'Timer' },
             { id: 'stopwatch', label: 'Stopwatch' },
           ] as const
-        ).map((item) => (
-          <Pressable
-            key={item.id}
-            disabled={isRunning || isPaused}
-            onPress={() => switchMode(item.id)}
-            style={[
-              styles.modeTab,
-              {
-                backgroundColor:
-                  mode === item.id ? theme.colors.accent : theme.colors.surface,
-                borderColor:
-                  mode === item.id ? theme.colors.accent : theme.colors.border,
-                opacity: (isRunning || isPaused) && mode !== item.id ? 0.45 : 1,
-              },
-            ]}>
-            <Text
+        ).map((item) => {
+          const active = mode === item.id;
+          return (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              disabled={isRunning || isPaused}
+              onPress={() => switchMode(item.id)}
               style={[
-                styles.modeTabText,
+                styles.segmentItem,
                 {
-                  color:
-                    mode === item.id ? theme.colors.accentText : theme.colors.textSecondary,
+                  backgroundColor: active ? theme.colors.surfaceElevated : 'transparent',
+                  borderColor: active ? theme.colors.border : 'transparent',
+                  opacity: (isRunning || isPaused) && !active ? 0.42 : 1,
                 },
               ]}>
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
+              <Text
+                style={[
+                  styles.segmentText,
+                  { color: active ? theme.colors.text : theme.colors.textSecondary },
+                ]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {/* Main Timer Card */}
+      {/* Focal Timer Card */}
       <Card style={styles.timerCard}>
         <View style={styles.phaseRow}>
-          <Chip
-            label={isBreakPhase ? 'Mindful Break' : activeTimer?.tag ?? focusTag}
-            selected
-            tone={isBreakPhase ? 'success' : 'accent'}
-          />
+          <Text style={[styles.phaseLabel, { color: theme.colors.textSecondary }]}>
+            {isBreakPhase ? 'Mindful break' : activeTimer?.tag ?? focusTag}
+          </Text>
           {effectiveStrict && isRunning ? (
-            <Chip label="Strict Locked" selected tone="danger" />
+            <Text style={[styles.strictTag, { color: theme.colors.danger }]}>· Strict lock</Text>
           ) : null}
         </View>
 
         <ProgressRing
-          size={246}
-          strokeWidth={14}
+          size={252}
+          strokeWidth={10}
           progress={ringProgress}
           color={
             isBreakPhase
@@ -416,33 +414,40 @@ export default function FocusTimerScreen() {
           <Text style={[styles.clockCaption, { color: theme.colors.textSecondary }]}>
             {isRunning
               ? isBreakPhase
-                ? 'Step away & stretch'
-                : 'Persisted across restarts • Apps shielded'
+                ? 'Step away and rest your eyes'
+                : 'Distracting apps shielded'
               : isPaused
-                ? 'Session paused'
+                ? 'Paused'
                 : mode === 'stopwatch'
-                  ? 'Open-ended flow session'
-                  : `${Math.round(totalForRing / 60)} min focus block`}
+                  ? 'Open-ended session'
+                  : `${Math.round(totalForRing / 60)} min block`}
           </Text>
         </ProgressRing>
 
-        {/* Duration Adjusters (when completely idle & non-stopwatch) */}
         {!isRunning && !isPaused && mode !== 'stopwatch' ? (
           <View style={styles.adjustGroup}>
             <View style={styles.adjustRow}>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Decrease duration"
                 onPress={() => adjustDuration(-5)}
-                style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                style={[
+                  styles.adjustBtn,
+                  { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                ]}>
                 <Minus size={18} color={theme.colors.text} />
               </Pressable>
-              <Text style={[styles.adjustText, { color: theme.colors.textSecondary }]}>
-                {mode === 'pomodoro'
-                  ? `Work: ${pomodoroWorkMinutes}m`
-                  : `${countdownMinutes} minutes`}
+              <Text style={[styles.adjustText, { color: theme.colors.text }]}>
+                {mode === 'pomodoro' ? `Work ${pomodoroWorkMinutes} min` : `${countdownMinutes} min`}
               </Text>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Increase duration"
                 onPress={() => adjustDuration(5)}
-                style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                style={[
+                  styles.adjustBtn,
+                  { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                ]}>
                 <Plus size={18} color={theme.colors.text} />
               </Pressable>
             </View>
@@ -450,16 +455,26 @@ export default function FocusTimerScreen() {
             {mode === 'pomodoro' ? (
               <View style={styles.adjustRow}>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Decrease break"
                   onPress={() => adjustBreakDuration(-1)}
-                  style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                  style={[
+                    styles.adjustBtn,
+                    { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                  ]}>
                   <Minus size={16} color={theme.colors.text} />
                 </Pressable>
-                <Text style={[styles.adjustSubText, { color: theme.colors.textMuted }]}>
-                  Break: {pomodoroBreakMinutes}m
+                <Text style={[styles.adjustSubText, { color: theme.colors.textSecondary }]}>
+                  Break {pomodoroBreakMinutes} min
                 </Text>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Increase break"
                   onPress={() => adjustBreakDuration(1)}
-                  style={[styles.adjustBtn, { backgroundColor: theme.colors.surfaceElevated }]}>
+                  style={[
+                    styles.adjustBtn,
+                    { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                  ]}>
                   <Plus size={16} color={theme.colors.text} />
                 </Pressable>
               </View>
@@ -467,25 +482,24 @@ export default function FocusTimerScreen() {
           </View>
         ) : null}
 
-        {/* Controls */}
         <View style={styles.controlsRow}>
           {!isRunning ? (
             <PrimaryButton
-              label={isPaused ? 'Resume Session' : 'Begin Session'}
+              label={isPaused ? 'Resume session' : 'Start session'}
               icon={<Play size={18} color={theme.colors.accentText} />}
               onPress={handleStartOrResume}
               style={{ flex: 1 }}
             />
           ) : mode === 'stopwatch' ? (
             <PrimaryButton
-              label="Complete & Save"
+              label="Save session"
               icon={<CheckCircle2 size={18} color={theme.colors.accentText} />}
               onPress={handleFinishStopwatch}
               style={{ flex: 1 }}
             />
           ) : (
             <PrimaryButton
-              label={effectiveStrict && !isBreakPhase ? 'Locked (Strict Mode)' : 'Pause'}
+              label={effectiveStrict && !isBreakPhase ? 'Locked in strict mode' : 'Pause session'}
               variant={effectiveStrict && !isBreakPhase ? 'danger' : 'secondary'}
               icon={
                 effectiveStrict && !isBreakPhase ? (
@@ -500,6 +514,8 @@ export default function FocusTimerScreen() {
           )}
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Reset timer"
             disabled={effectiveStrict && isRunning && !isBreakPhase}
             onPress={handleReset}
             style={[
@@ -516,8 +532,8 @@ export default function FocusTimerScreen() {
       </Card>
 
       {/* Session Tag & Strict Mode */}
-      <Card style={styles.configCard}>
-        <SectionHeader title="Session Tag" />
+      <Card style={styles.sectionCard}>
+        <SectionHeader title="Session tag" />
         <View style={styles.tagsWrap}>
           {FOCUS_TAGS.map((tag) => (
             <Chip
@@ -529,16 +545,16 @@ export default function FocusTimerScreen() {
           ))}
         </View>
 
-        <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
+        <Hairline />
 
         <SettingSwitchRow
-          title="Strict Mode (No-Loophole)"
+          title="Strict mode"
           subtitle={
             standaloneStrictLocked && strictMode.activeUntilTimestamp
-              ? `Standalone Strict Lock active until ${new Date(strictMode.activeUntilTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — cannot be disabled early`
+              ? `Standalone lock active until ${new Date(strictMode.activeUntilTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
               : isRunning
                 ? 'Locked while session is running'
-                : 'Blocks ending the timer early, tampering with Settings, and uninstalling until complete'
+                : 'Prevents ending the timer early, tampering with settings, or uninstalling'
           }
           value={effectiveStrict}
           disabled={isRunning || standaloneStrictLocked}
@@ -549,36 +565,33 @@ export default function FocusTimerScreen() {
       </Card>
 
       {/* Recent Sessions */}
-      <Card style={styles.configCard}>
-        <SectionHeader
-          title="Recent Sessions"
-          subtitle={`${sessions.length} logged locally`}
-        />
-        {sessions.length === 0 ? (
-          <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>
-            Complete your first focus block to start building your streak.
-          </Text>
-        ) : (
-          sessions.slice(0, 5).map((sess) => (
-            <View
-              key={sess.id}
-              style={[styles.sessionRow, { borderColor: theme.colors.border }]}>
-              <View>
-                <Text style={[styles.sessionTag, { color: theme.colors.text }]}>
-                  {sess.tag}{' '}
-                  <Text style={{ color: theme.colors.textMuted, fontWeight: '500' }}>
-                    ({sess.mode})
-                  </Text>
-                </Text>
-                <Text style={[styles.sessionMeta, { color: theme.colors.textSecondary }]}>
-                  {Math.max(1, Math.round(sess.durationSeconds / 60))} min
-                  {sess.strictMode ? ' • Strict' : ''}
-                </Text>
-              </View>
-              <Chip label={sess.completed ? 'Completed' : 'Partial'} selected tone="success" />
+      <Card style={styles.listCard}>
+        <View style={styles.cardHeadPad}>
+          <SectionHeader
+            title="Recent sessions"
+            subtitle={
+              sessions.length > 0
+                ? `${sessions.length} saved on this device`
+                : 'Complete a focus block to start logging history'
+            }
+          />
+        </View>
+        {sessions.slice(0, 5).map((sess) => (
+          <View
+            key={sess.id}
+            style={[styles.sessionRow, { borderTopColor: theme.colors.border }]}>
+            <View>
+              <Text style={[styles.sessionTag, { color: theme.colors.text }]}>{sess.tag}</Text>
+              <Text style={[styles.sessionMeta, { color: theme.colors.textSecondary }]}>
+                {Math.max(1, Math.round(sess.durationSeconds / 60))} min · {sess.mode}
+                {sess.strictMode ? ' · strict' : ''}
+              </Text>
             </View>
-          ))
-        )}
+            <Text style={[styles.sessionStatus, { color: theme.colors.success }]}>
+              {sess.completed ? 'Completed' : 'Partial'}
+            </Text>
+          </View>
+        ))}
       </Card>
 
       <SoundMixerModal
@@ -596,132 +609,155 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: SPACE.md,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 2,
   },
-  soundPill: {
+  soundBtn: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
+    gap: SPACE.sm,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
-  soundPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  modeRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  modeTab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  modeTabText: {
+  soundBtnText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  segmented: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    gap: 4,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   timerCard: {
     alignItems: 'center',
-    gap: 18,
-    paddingVertical: 22,
+    gap: SPACE.lg,
+    paddingVertical: SPACE.xl,
   },
   phaseRow: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+    gap: 6,
+  },
+  phaseLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  strictTag: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   clockText: {
-    fontSize: 48,
-    fontWeight: '800',
-    letterSpacing: -1.5,
+    fontSize: 54,
+    fontWeight: '700',
+    letterSpacing: -2,
+    fontVariant: ['tabular-nums'],
   },
   clockCaption: {
-    fontSize: 12,
+    fontSize: 13,
     marginTop: 6,
     textAlign: 'center',
   },
   adjustGroup: {
-    gap: 10,
+    gap: SPACE.sm,
     alignItems: 'center',
   },
   adjustRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: SPACE.lg,
   },
   adjustBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  adjustText: {
-    fontSize: 14,
-    fontWeight: '700',
-    minWidth: 110,
-    textAlign: 'center',
-  },
-  adjustSubText: {
-    fontSize: 13,
-    fontWeight: '600',
-    minWidth: 110,
-    textAlign: 'center',
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    width: '100%',
-    gap: 10,
-  },
-  resetBtn: {
-    width: 50,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  configCard: {
-    gap: 12,
+  adjustText: {
+    fontSize: 15,
+    fontWeight: '600',
+    minWidth: 112,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  adjustSubText: {
+    fontSize: 14,
+    fontWeight: '500',
+    minWidth: 112,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: SPACE.sm,
+  },
+  resetBtn: {
+    width: 48,
+    minHeight: 46,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionCard: {
+    gap: SPACE.md,
   },
   tagsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: SPACE.sm,
   },
-  divider: {
-    height: 1,
-    marginVertical: 4,
+  listCard: {
+    padding: 0,
+    overflow: 'hidden',
   },
-  emptyText: {
-    fontSize: 13,
-    paddingVertical: 4,
+  cardHeadPad: {
+    padding: SPACE.lg,
   },
   sessionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 10,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
     borderTopWidth: 1,
   },
   sessionTag: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
   },
   sessionMeta: {
-    fontSize: 12,
+    fontSize: 13,
     marginTop: 2,
+  },
+  sessionStatus: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

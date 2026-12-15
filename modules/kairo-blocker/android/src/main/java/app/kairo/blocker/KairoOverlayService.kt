@@ -6,12 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -31,21 +29,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Calm, Regain-inspired full-screen Kairo system overlay for Hard Shielding,
- * YouTube Study Mode, Strict Lock, and Mindful Pause.
+ * Full-screen Kairo system overlay for Hard Shielding, YouTube Study Mode,
+ * Strict Lock, and Mindful Pause.
  *
- * Features:
- * - Deep twilight gradient backdrop + frosted dark glass card
- * - Animated breathing halo & custom-drawn friendly Kairo focus guardian emblem
- * - Blocked app's real icon & friendly name via PackageManager
- * - Daily distractions-blocked stat chip & calm non-judgmental micro-copy
- * - Gradient pill CTA buttons with 5-minute temporary pass handshake for Mindful Pause
+ * Uses Kairo Deep palette (#0B101A navy ground, #121926 slate surface, #243046 hairlines,
+ * #18C4A8 signature teal, #22B8E6 cyan pause accent, #F0A030 hourglass amber, #F26464 strict red)
+ * with zero violet/lavender and solid flat CTA buttons.
  */
 class KairoOverlayService : Service() {
   private var windowManager: WindowManager? = null
   private var overlayView: View? = null
   private var timer: CountDownTimer? = null
-  private var guardianView: KairoGuardianView? = null
+  private var emblemView: KairoHourglassEmblemView? = null
   private var mediaPlayer: MediaPlayer? = null
   private var currentTargetPkg: String? = null
   private var currentIsHardBlock: Boolean = false
@@ -53,9 +48,9 @@ class KairoOverlayService : Service() {
   private val calmQuotes = listOf(
     "A 5-second pause beats a 45-minute scroll.",
     "Protect your attention — future you will thank you.",
-    "Stay present in your Kairos.",
-    "Small moments of discipline build extraordinary focus.",
-    "You didn't miss anything important. Keep going."
+    "Stay present in what matters right now.",
+    "Small moments of restraint build real focus.",
+    "You did not miss anything urgent. Keep going."
   )
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,14 +58,16 @@ class KairoOverlayService : Service() {
     val isHardBlock = intent?.getBooleanExtra("isHardBlock", false) ?: false
     val pauseSeconds = intent?.getIntExtra("pauseSeconds", 10) ?: 10
     val message = intent?.getStringExtra("message")
-      ?: "Take a slow breath. Is opening this worth your Kairos?"
+      ?: "Take a slow breath. Is opening this worth your focus right now?"
     val rules = KairoRulesStore.loadRules(this)
-    val soundEnabled = intent?.getBooleanExtra("blockSoundEnabled", rules.blockSoundEnabled) ?: rules.blockSoundEnabled
+    val soundEnabled =
+      intent?.getBooleanExtra("blockSoundEnabled", rules.blockSoundEnabled) ?: rules.blockSoundEnabled
     val soundId = intent?.getStringExtra("blockSoundId") ?: rules.blockSoundId
-    val soundLoop = intent?.getBooleanExtra("blockSoundLoop", rules.blockSoundLoop) ?: rules.blockSoundLoop
+    val soundLoop =
+      intent?.getBooleanExtra("blockSoundLoop", rules.blockSoundLoop) ?: rules.blockSoundLoop
 
-    // CRITICAL: If the same block overlay is ALREADY displayed, do NOT tear it down or restart audio!
-    // Keep the overlay & looping MediaPlayer playing continuously until the user presses "Return to Focus".
+    // CRITICAL: If the same block overlay is ALREADY displayed, do NOT tear it down or restart audio.
+    // Keep the overlay and looping MediaPlayer playing continuously until the user dismisses it.
     if (overlayView != null && currentIsHardBlock == isHardBlock && currentTargetPkg == targetPkg) {
       if (isHardBlock && soundEnabled && soundId != "none" && mediaPlayer == null) {
         startBlockAlertAudio(soundId, soundLoop)
@@ -171,7 +168,7 @@ class KairoOverlayService : Service() {
   private fun makeRoundedDrawable(
     fillHex: String,
     strokeHex: String? = null,
-    radiusDp: Float = 16f
+    radiusDp: Float = 12f
   ): GradientDrawable {
     val density = resources.displayMetrics.density
     return GradientDrawable().apply {
@@ -179,23 +176,8 @@ class KairoOverlayService : Service() {
       cornerRadius = radiusDp * density
       setColor(Color.parseColor(fillHex))
       if (strokeHex != null) {
-        setStroke((1.1f * density).toInt(), Color.parseColor(strokeHex))
+        setStroke((1.0f * density).toInt().coerceAtLeast(1), Color.parseColor(strokeHex))
       }
-    }
-  }
-
-  private fun makeGradientButtonDrawable(
-    startHex: String,
-    endHex: String,
-    radiusDp: Float = 18f
-  ): GradientDrawable {
-    val density = resources.displayMetrics.density
-    return GradientDrawable(
-      GradientDrawable.Orientation.LEFT_RIGHT,
-      intArrayOf(Color.parseColor(startHex), Color.parseColor(endHex))
-    ).apply {
-      shape = GradientDrawable.RECTANGLE
-      cornerRadius = radiusDp * density
     }
   }
 
@@ -213,39 +195,36 @@ class KairoOverlayService : Service() {
     val quote = calmQuotes[if (quoteIdx in calmQuotes.indices) quoteIdx else 0]
 
     val isYoutubeStudyBlock =
-      isHardBlock && targetPkg == "com.google.android.youtube" && message.contains("Study Mode", ignoreCase = true)
+      isHardBlock &&
+        targetPkg == "com.google.android.youtube" &&
+        message.contains("Study Mode", ignoreCase = true)
     val isStrictBlock = isHardBlock && message.contains("Strict Mode", ignoreCase = true)
 
-    val accentStart = when {
-      isStrictBlock -> "#EF4444"
-      isYoutubeStudyBlock -> "#10B981"
-      isHardBlock -> "#7C6CFF"
-      else -> "#38BDF8"
+    // Kairo Deep semantic accents (zero violet/lavender)
+    val accentHex = when {
+      isStrictBlock -> "#F26464"
+      isYoutubeStudyBlock -> "#24D18F"
+      isHardBlock -> "#18C4A8"
+      else -> "#22B8E6"
     }
-    val accentEnd = when {
-      isStrictBlock -> "#DC2626"
-      isYoutubeStudyBlock -> "#059669"
-      isHardBlock -> "#5B4FE9"
-      else -> "#6366F1"
-    }
+    val primaryBtnTextHex = if (isStrictBlock) "#FFFFFF" else "#041A16"
     val badgeBg = when {
-      isStrictBlock -> "#2A1217"
-      isYoutubeStudyBlock -> "#0E2920"
-      isHardBlock -> "#1E1938"
-      else -> "#102336"
+      isStrictBlock -> "#271318"
+      isYoutubeStudyBlock -> "#0E261E"
+      isHardBlock -> "#0D2523"
+      else -> "#0D222D"
+    }
+    val badgeBorder = when {
+      isStrictBlock -> "#5C262E"
+      isYoutubeStudyBlock -> "#1F5441"
+      isHardBlock -> "#1D4F49"
+      else -> "#1C495F"
     }
 
-    // Full-screen twilight gradient backdrop
+    // Calm opaque Kairo Deep navy backdrop
     val rootBackdrop = FrameLayout(this).apply {
-      background = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(
-          Color.parseColor("#FA0E1326"),
-          Color.parseColor("#FA080B14"),
-          Color.parseColor("#FA05060A")
-        )
-      )
-      setPadding(dp(22), dp(42), dp(22), dp(36))
+      setBackgroundColor(Color.parseColor("#FA0B101A"))
+      setPadding(dp(20), dp(40), dp(20), dp(32))
     }
 
     // Centered vertical stack
@@ -259,21 +238,20 @@ class KairoOverlayService : Service() {
       )
     }
 
-    // 1. Top status pill
+    // 1. Top status badge (sentence case, crisp 8dp radius)
     val badgeText = when {
-      isStrictBlock -> "●  STRICT LOCK ACTIVE"
-      isYoutubeStudyBlock -> "●  YOUTUBE STUDY MODE"
-      isHardBlock -> "●  KAIRO FOCUS SHIELD"
-      else -> "●  MINDFUL PAUSE"
+      isStrictBlock -> "●  Strict lock active"
+      isYoutubeStudyBlock -> "●  YouTube Study Mode"
+      isHardBlock -> "●  Kairo Focus Shield"
+      else -> "●  Mindful pause"
     }
     val badgePill = TextView(this).apply {
       text = badgeText
-      textSize = 11.5f
+      textSize = 13f
       typeface = Typeface.DEFAULT_BOLD
-      letterSpacing = 0.14f
-      setTextColor(Color.parseColor(accentStart))
-      background = makeRoundedDrawable(badgeBg, accentStart, radiusDp = 999f)
-      setPadding(dp(16), dp(7), dp(16), dp(7))
+      setTextColor(Color.parseColor(accentHex))
+      background = makeRoundedDrawable(badgeBg, badgeBorder, radiusDp = 8f)
+      setPadding(dp(14), dp(7), dp(14), dp(7))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -282,19 +260,23 @@ class KairoOverlayService : Service() {
       }
     }
 
-    // 2. Animated Breathing Halo + Friendly Kairo Guardian Mascot
-    val guardian = KairoGuardianView(this, Color.parseColor(accentStart), isHardBlock).apply {
-      layoutParams = LinearLayout.LayoutParams(dp(156), dp(156)).apply {
-        bottomMargin = dp(18)
+    // 2. Calm pulsing Kairo hourglass emblem
+    val emblem = KairoHourglassEmblemView(
+      this,
+      Color.parseColor(accentHex),
+      Color.parseColor("#F0A030")
+    ).apply {
+      layoutParams = LinearLayout.LayoutParams(dp(136), dp(136)).apply {
+        bottomMargin = dp(20)
       }
     }
-    guardianView = guardian
+    emblemView = emblem
 
-    // 3. Frosted Dark Glass Card
+    // 3. Kairo Deep slate card (16dp radius, 1px hairline border)
     val card = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER_HORIZONTAL
-      background = makeRoundedDrawable("#121726", "#252F4B", radiusDp = 28f)
+      background = makeRoundedDrawable("#121926", "#243046", radiusDp = 16f)
       setPadding(dp(22), dp(24), dp(22), dp(22))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -316,7 +298,7 @@ class KairoOverlayService : Service() {
 
     if (appIcon != null && !isStrictBlock) {
       val iconWrap = FrameLayout(this).apply {
-        background = makeRoundedDrawable("#1B2236", "#2D3858", radiusDp = 12f)
+        background = makeRoundedDrawable("#182234", "#243046", radiusDp = 10f)
         setPadding(dp(6), dp(6), dp(6), dp(6))
         layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
           rightMargin = dp(10)
@@ -336,14 +318,14 @@ class KairoOverlayService : Service() {
 
     val headline = TextView(this).apply {
       text = when {
-        isStrictBlock -> "Stay Strong"
-        isYoutubeStudyBlock -> "Keep Studying"
+        isStrictBlock -> "Stay focused"
+        isYoutubeStudyBlock -> "Keep studying"
         isHardBlock -> "$appLabel is paused"
         else -> "Pause before $appLabel"
       }
       textSize = 23f
       typeface = Typeface.DEFAULT_BOLD
-      setTextColor(Color.parseColor("#F4F7FC"))
+      setTextColor(Color.parseColor("#EEF2F7"))
       gravity = Gravity.CENTER
     }
     appHeaderRow.addView(headline)
@@ -352,7 +334,7 @@ class KairoOverlayService : Service() {
       text = message
       textSize = 14.5f
       setLineSpacing(dp(3).toFloat(), 1.0f)
-      setTextColor(Color.parseColor("#A8B3C7"))
+      setTextColor(Color.parseColor("#9BA7BC"))
       gravity = Gravity.CENTER
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -362,37 +344,39 @@ class KairoOverlayService : Service() {
       }
     }
 
-    // Mindful breath prompt OR daily shielded count pill
-    val insightPill = TextView(this).apply {
+    // Mindful breath prompt OR daily shielded count strip
+    val insightStrip = TextView(this).apply {
       text = if (!isHardBlock) {
-        "Breathe in slowly... hold... exhale"
+        "Inhale slowly through your nose"
       } else if (blockedCount > 0) {
-        "$blockedCount distractions dodged today  •  $quote"
+        "$blockedCount distractions blocked today · $quote"
       } else {
         quote
       }
-      textSize = 12.5f
-      setTextColor(Color.parseColor("#CBD5E1"))
+      textSize = 13f
+      setLineSpacing(dp(2).toFloat(), 1.0f)
+      setTextColor(Color.parseColor("#CFD8E6"))
       gravity = Gravity.CENTER
-      background = makeRoundedDrawable("#192033", "#28324F", radiusDp = 14f)
-      setPadding(dp(14), dp(10), dp(14), dp(10))
+      background = makeRoundedDrawable("#182234", "#243046", radiusDp = 12f)
+      setPadding(dp(14), dp(11), dp(14), dp(11))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
       ).apply {
-        bottomMargin = dp(22)
+        bottomMargin = dp(20)
       }
     }
 
-    // Primary Action Button
+    // Primary Action Button — solid flat accent surface (12dp radius, 48dp+ height)
     val primaryBtn = Button(this).apply {
-      text = if (isYoutubeStudyBlock) "Search Study Videos on YouTube" else "Return to Focus"
+      text = if (isYoutubeStudyBlock) "Search study videos on YouTube" else "Return to focus"
       isAllCaps = false
       textSize = 15.5f
       typeface = Typeface.DEFAULT_BOLD
-      setTextColor(Color.WHITE)
-      background = makeGradientButtonDrawable(accentStart, accentEnd, radiusDp = 16f)
-      setPadding(dp(24), dp(15), dp(24), dp(15))
+      setTextColor(Color.parseColor(primaryBtnTextHex))
+      background = makeRoundedDrawable(accentHex, null, radiusDp = 12f)
+      minHeight = dp(50)
+      setPadding(dp(20), dp(14), dp(20), dp(14))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -423,17 +407,18 @@ class KairoOverlayService : Service() {
 
     card.addView(appHeaderRow)
     card.addView(reasonText)
-    card.addView(insightPill)
+    card.addView(insightStrip)
     card.addView(primaryBtn)
 
     if (isYoutubeStudyBlock) {
       val exitYtBtn = Button(this).apply {
-        text = "Exit YouTube & Return Home"
+        text = "Exit YouTube"
         isAllCaps = false
-        textSize = 14f
+        textSize = 14.5f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.parseColor("#A8B3C7"))
-        background = makeRoundedDrawable("#181F31", "#2B3554", radiusDp = 16f)
+        setTextColor(Color.parseColor("#9BA7BC"))
+        background = makeRoundedDrawable("#182234", "#243046", radiusDp = 12f)
+        minHeight = dp(48)
         setPadding(dp(20), dp(13), dp(20), dp(13))
         layoutParams = LinearLayout.LayoutParams(
           LinearLayout.LayoutParams.MATCH_PARENT,
@@ -457,12 +442,13 @@ class KairoOverlayService : Service() {
       val continueBtn = Button(this).apply {
         isEnabled = false
         isAllCaps = false
-        textSize = 14f
+        textSize = 14.5f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.parseColor("#8894AC"))
-        background = makeRoundedDrawable("#181F31", "#2B3554", radiusDp = 16f)
+        setTextColor(Color.parseColor("#6E7B91"))
+        background = makeRoundedDrawable("#182234", "#243046", radiusDp = 12f)
+        minHeight = dp(48)
         setPadding(dp(20), dp(13), dp(20), dp(13))
-        text = "Take a breath... ${safeSeconds}s"
+        text = "Take a breath… ${safeSeconds}s"
         layoutParams = LinearLayout.LayoutParams(
           LinearLayout.LayoutParams.MATCH_PARENT,
           LinearLayout.LayoutParams.WRAP_CONTENT
@@ -478,28 +464,28 @@ class KairoOverlayService : Service() {
       timer = object : CountDownTimer(safeSeconds * 1000L, 1000L) {
         override fun onTick(ms: Long) {
           val remaining = ((ms / 1000L) + 1).toInt()
-          continueBtn.text = "Take a breath... ${remaining}s"
-          insightPill.text = if (remaining % 6 >= 3) {
-            "Inhale slowly through your nose..."
+          continueBtn.text = "Take a breath… ${remaining}s"
+          insightStrip.text = if (remaining % 6 >= 3) {
+            "Inhale slowly through your nose"
           } else {
-            "Exhale gently and check your intention..."
+            "Exhale gently and check your intention"
           }
         }
 
         override fun onFinish() {
           continueBtn.isEnabled = true
-          continueBtn.setTextColor(Color.WHITE)
+          continueBtn.setTextColor(Color.parseColor("#EEF2F7"))
           continueBtn.text = "Continue to $appLabel (5m pass)"
-          insightPill.text = "Mindful pause complete — choose intentionally."
+          insightStrip.text = "Pause complete — choose intentionally."
         }
       }.start()
     }
 
     // Subtle footer branding
     val footer = TextView(this).apply {
-      text = "Kairo  •  Your attention belongs to you"
-      textSize = 11.5f
-      setTextColor(Color.parseColor("#5C6780"))
+      text = "Kairo · Your attention belongs to you"
+      textSize = 13f
+      setTextColor(Color.parseColor("#6E7B91"))
       gravity = Gravity.CENTER
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -510,7 +496,7 @@ class KairoOverlayService : Service() {
     }
 
     contentColumn.addView(badgePill)
-    contentColumn.addView(guardian)
+    contentColumn.addView(emblem)
     contentColumn.addView(card)
     contentColumn.addView(footer)
     rootBackdrop.addView(contentColumn)
@@ -544,8 +530,8 @@ class KairoOverlayService : Service() {
     currentIsHardBlock = false
     timer?.cancel()
     timer = null
-    guardianView?.stopAnimation()
-    guardianView = null
+    emblemView?.stopAnimation()
+    emblemView = null
     overlayView?.let { view ->
       try {
         windowManager?.removeView(view)
@@ -564,17 +550,17 @@ class KairoOverlayService : Service() {
 }
 
 /**
- * Custom Canvas-drawn friendly Kairo Focus Companion ("Kai") with a calm pulsing breathing halo.
+ * Calm geometric Kairo hourglass emblem with a slow breathing halo.
  */
-private class KairoGuardianView(
+private class KairoHourglassEmblemView(
   context: Context,
   private val accentColor: Int,
-  private val isShieldMode: Boolean
+  private val amberColor: Int
 ) : View(context) {
 
   private var pulse = 0f
   private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-    duration = 3200L
+    duration = 3600L
     repeatMode = ValueAnimator.REVERSE
     repeatCount = ValueAnimator.INFINITE
     interpolator = AccelerateDecelerateInterpolator()
@@ -584,21 +570,16 @@ private class KairoGuardianView(
     }
   }
 
-  private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = Color.WHITE
+  private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+  }
+  private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.FILL
+  }
+  private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE
     strokeCap = Paint.Cap.ROUND
     strokeJoin = Paint.Join.ROUND
-  }
-  private val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = Color.argb(65, 255, 160, 195)
-    style = Paint.Style.FILL
-  }
-  private val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = Color.argb(210, 255, 255, 255)
-    style = Paint.Style.FILL
   }
 
   override fun onAttachedToWindow() {
@@ -619,68 +600,64 @@ private class KairoGuardianView(
     super.onDraw(canvas)
     val cx = width / 2f
     val cy = height / 2f
-    val baseR = minOf(width, height) * 0.28f
+    val baseR = minOf(width, height) * 0.32f
 
-    // 1. Soft breathing outer halos
-    haloPaint.color = accentColor
-    haloPaint.alpha = (28 + (pulse * 22).toInt())
-    canvas.drawCircle(cx, cy, baseR * (1.55f + pulse * 0.18f), haloPaint)
+    // 1. Subtle breathing outer halo
+    fillPaint.color = accentColor
+    fillPaint.alpha = (20 + (pulse * 18).toInt())
+    canvas.drawCircle(cx, cy, baseR * (1.38f + pulse * 0.12f), fillPaint)
 
-    haloPaint.alpha = (46 + (pulse * 26).toInt())
-    canvas.drawCircle(cx, cy, baseR * (1.26f + pulse * 0.10f), haloPaint)
+    // 2. Dark slate emblem disc with crisp 1.5dp accent ring
+    fillPaint.color = Color.parseColor("#121926")
+    fillPaint.alpha = 255
+    canvas.drawCircle(cx, cy, baseR, fillPaint)
 
-    // 2. Main friendly companion orb (vertical gradient)
-    val darker = Color.rgb(
-      (Color.red(accentColor) * 0.62f).toInt(),
-      (Color.green(accentColor) * 0.62f).toInt(),
-      (Color.blue(accentColor) * 0.78f).toInt()
-    )
-    bodyPaint.shader = LinearGradient(
-      cx, cy - baseR, cx, cy + baseR,
-      accentColor, darker, Shader.TileMode.CLAMP
-    )
-    canvas.drawCircle(cx, cy, baseR, bodyPaint)
+    ringPaint.color = accentColor
+    ringPaint.alpha = (165 + (pulse * 60).toInt())
+    ringPaint.strokeWidth = baseR * 0.06f
+    canvas.drawCircle(cx, cy, baseR, ringPaint)
 
-    // 3. Calm closed/smiling crescent eyes & warm expression
-    facePaint.strokeWidth = baseR * 0.085f
-    val eyeOffsetX = baseR * 0.30f
-    val eyeY = cy - baseR * 0.06f
-    val eyeR = baseR * 0.14f
+    // 3. Geometric K-hourglass monogram inside disc
+    val h = baseR * 0.54f
+    val w = baseR * 0.44f
 
-    if (isShieldMode) {
-      // Friendly calm attentive eyes (soft rounded dots + warm smile)
-      sparklePaint.color = Color.WHITE
-      canvas.drawCircle(cx - eyeOffsetX, eyeY, eyeR * 0.65f, sparklePaint)
-      canvas.drawCircle(cx + eyeOffsetX, eyeY, eyeR * 0.65f, sparklePaint)
-    } else {
-      // Peaceful happy closed-eye arcs for Mindful Pause
-      val leftEye = RectF(cx - eyeOffsetX - eyeR, eyeY - eyeR * 0.5f, cx - eyeOffsetX + eyeR, eyeY + eyeR * 0.9f)
-      val rightEye = RectF(cx + eyeOffsetX - eyeR, eyeY - eyeR * 0.5f, cx + eyeOffsetX + eyeR, eyeY + eyeR * 0.9f)
-      canvas.drawArc(leftEye, 200f, 140f, false, facePaint)
-      canvas.drawArc(rightEye, 200f, 140f, false, facePaint)
-    }
-
-    // Soft cheek blushes
-    canvas.drawCircle(cx - baseR * 0.44f, cy + baseR * 0.14f, baseR * 0.11f, blushPaint)
-    canvas.drawCircle(cx + baseR * 0.44f, cy + baseR * 0.14f, baseR * 0.11f, blushPaint)
-
-    // Gentle calm smile
-    val smileRect = RectF(cx - baseR * 0.19f, cy + baseR * 0.04f, cx + baseR * 0.19f, cy + baseR * 0.30f)
-    canvas.drawArc(smileRect, 20f, 140f, false, facePaint)
-
-    // Tiny floating 4-point star sparkle top-right
-    val sx = cx + baseR * 0.95f
-    val sy = cy - baseR * (0.85f + pulse * 0.08f)
-    val sr = baseR * 0.16f
-    val star = Path().apply {
-      moveTo(sx, sy - sr)
-      quadTo(sx, sy, sx + sr, sy)
-      quadTo(sx, sy, sx, sy + sr)
-      quadTo(sx, sy, sx - sr, sy)
-      quadTo(sx, sy, sx, sy - sr)
+    // Warm amber sand pinch at the waist
+    fillPaint.color = amberColor
+    fillPaint.alpha = (190 + (pulse * 55).toInt())
+    val sandPath = Path().apply {
+      moveTo(cx - w * 0.28f, cy - h * 0.56f)
+      lineTo(cx + w * 0.28f, cy - h * 0.56f)
+      lineTo(cx, cy - h * 0.04f)
       close()
     }
-    sparklePaint.color = Color.argb((170 + pulse * 85).toInt(), 255, 255, 255)
-    canvas.drawPath(star, sparklePaint)
+    canvas.drawPath(sandPath, fillPaint)
+    canvas.drawCircle(cx, cy + h * 0.36f, baseR * 0.09f, fillPaint)
+
+    // Crisp teal K / hourglass frame strokes
+    strokePaint.color = accentColor
+    strokePaint.strokeWidth = baseR * 0.11f
+
+    // Left vertical stem of K
+    canvas.drawLine(cx - w * 0.65f, cy - h, cx - w * 0.65f, cy + h, strokePaint)
+
+    // Upper & lower curved arms forming hourglass waist
+    val upperArm = Path().apply {
+      moveTo(cx - w * 0.62f, cy)
+      quadTo(cx - w * 0.05f, cy - h * 0.15f, cx + w * 0.62f, cy - h)
+    }
+    val lowerArm = Path().apply {
+      moveTo(cx - w * 0.62f, cy)
+      quadTo(cx - w * 0.05f, cy + h * 0.15f, cx + w * 0.62f, cy + h)
+    }
+    canvas.drawPath(upperArm, strokePaint)
+    canvas.drawPath(lowerArm, strokePaint)
+
+    // Subtle arc ticks matching the Kairo app mark
+    ringPaint.color = Color.parseColor("#243046")
+    ringPaint.alpha = 255
+    ringPaint.strokeWidth = baseR * 0.04f
+    val arcRect = RectF(cx - baseR * 1.18f, cy - baseR * 1.18f, cx + baseR * 1.18f, cy + baseR * 1.18f)
+    canvas.drawArc(arcRect, -55f, 35f, false, ringPaint)
+    canvas.drawArc(arcRect, 125f, 35f, false, ringPaint)
   }
 }

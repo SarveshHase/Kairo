@@ -1,20 +1,25 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import {
-  Flame,
+  ChevronRight,
   Lock,
   Moon,
   Play,
   Settings,
-  ShieldAlert,
+  Shield,
   Sparkles,
   Wind,
-  Zap,
 } from 'lucide-react-native';
 import { MindfulPauseModal } from '@/components/MindfulPauseModal';
 import { ProgressRing } from '@/components/ProgressRing';
-import { Card, Chip, PrimaryButton, ScreenContainer, SectionHeader } from '@/components/ui';
+import {
+  Card,
+  Hairline,
+  PrimaryButton,
+  ScreenContainer,
+  SectionHeader,
+} from '@/components/ui';
 import {
   computeFocusScore,
   computeFocusStreak,
@@ -27,6 +32,9 @@ import {
 } from '@/services/rulesEngine';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
+
+const KAIRO_MARK = require('../../../assets/images/splash-icon.png');
 
 export default function TodayDashboardScreen() {
   const theme = useKairoTheme();
@@ -68,7 +76,6 @@ export default function TodayDashboardScreen() {
     () => computeFocusStreak(dailyHistory, sessions),
     [dailyHistory, sessions]
   );
-
   const activeSchedules = useMemo(
     () => schedules.filter((sc) => isScheduleCurrentlyActive(sc)),
     [schedules]
@@ -77,69 +84,75 @@ export default function TodayDashboardScreen() {
   const strictActive = isStrictSessionActive(strictMode);
   const blockedShortFormCount = Object.values(shortForm).filter(Boolean).length;
 
+  const statusRows = [
+    {
+      key: 'strict',
+      icon: <Lock size={18} color={strictActive ? theme.colors.danger : theme.colors.textSecondary} />,
+      label: 'Strict mode',
+      value: strictActive ? 'Locked' : strictMode.enabled ? 'Armed' : 'Off',
+      valueColor: strictActive ? theme.colors.danger : theme.colors.textSecondary,
+      route: '/(tabs)/blocker' as const,
+    },
+    {
+      key: 'sleep',
+      icon: <Moon size={18} color={sleepActive ? theme.colors.warning : theme.colors.textSecondary} />,
+      label: 'Sleep mode',
+      value: sleepActive ? 'Active now' : sleepMode.enabled ? 'Scheduled' : 'Off',
+      valueColor: sleepActive ? theme.colors.warning : theme.colors.textSecondary,
+      route: '/(tabs)/schedules' as const,
+    },
+    {
+      key: 'feeds',
+      icon: <Shield size={18} color={blockedShortFormCount > 0 ? theme.colors.accent : theme.colors.textSecondary} />,
+      label: 'Short-form feeds',
+      value:
+        youtubeStudyMode.enabled
+          ? `${blockedShortFormCount} feeds · Study mode`
+          : `${blockedShortFormCount} shielded`,
+      valueColor: blockedShortFormCount > 0 ? theme.colors.accent : theme.colors.textSecondary,
+      route: '/(tabs)/blocker' as const,
+    },
+    {
+      key: 'theme',
+      icon: <Sparkles size={18} color={theme.colors.textSecondary} />,
+      label: 'Appearance',
+      value: theme.name,
+      valueColor: theme.colors.textSecondary,
+      route: '/settings' as const,
+    },
+  ];
+
   return (
     <ScreenContainer>
-      {/* Top Header */}
-      <View style={styles.topRow}>
-        <View>
-          <Text style={[styles.brandEyebrow, { color: theme.colors.accent }]}>
-            KAIRO • OPEN SOURCE
-          </Text>
-          <Text style={[styles.heroTitle, { color: theme.colors.text }]}>
-            Reclaim your time
-          </Text>
+      {/* Clean Brand Header */}
+      <View style={styles.header}>
+        <View style={styles.brandRow}>
+          <Image source={KAIRO_MARK} style={styles.brandMark} resizeMode="contain" />
+          <View>
+            <Text style={[styles.brandName, { color: theme.colors.text }]}>Kairo</Text>
+            <Text style={[styles.brandSub, { color: theme.colors.textSecondary }]}>
+              {streak > 0 ? `${streak}-day focus streak` : 'Screen time & focus guard'}
+            </Text>
+          </View>
         </View>
+
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
           onPress={() => router.push('/settings')}
-          style={[
+          style={({ pressed }) => [
             styles.iconBtn,
-            { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              opacity: pressed ? 0.78 : 1,
+            },
           ]}>
           <Settings size={20} color={theme.colors.text} />
         </Pressable>
       </View>
 
-      {/* Active Protection Status Strip */}
-      <View style={styles.pillRow}>
-        <Chip
-          label={`${streak}d Focus Streak`}
-          selected
-          tone="warning"
-          onPress={() => router.push('/(tabs)/analytics')}
-        />
-        <Chip
-          label={`${blockedShortFormCount} Feeds Shielded`}
-          selected={blockedShortFormCount > 0}
-          tone="success"
-          onPress={() => router.push('/(tabs)/blocker')}
-        />
-        {youtubeStudyMode.enabled ? (
-          <Chip
-            label="YT Study Mode"
-            selected
-            tone="accent"
-            onPress={() => router.push('/(tabs)/blocker')}
-          />
-        ) : null}
-        {strictActive ? (
-          <Chip
-            label="Strict Lock Active"
-            selected
-            tone="danger"
-            onPress={() => router.push('/(tabs)/focus')}
-          />
-        ) : null}
-        {sleepActive ? (
-          <Chip
-            label="Sleep Mode Active"
-            selected
-            tone="warning"
-            onPress={() => router.push('/(tabs)/schedules')}
-          />
-        ) : null}
-      </View>
-
-      {/* Clear Sleep Mode Banner when active so users are never surprised */}
+      {/* Active Sleep Mode Banner */}
       {sleepActive ? (
         <Card
           style={[
@@ -150,79 +163,79 @@ export default function TodayDashboardScreen() {
             },
           ]}>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.sleepBannerTitle, { color: theme.colors.text }]}>
-              Sleep Mode is locking {sleepMode.blockedAppIds.length} apps
+            <Text style={[styles.sleepTitle, { color: theme.colors.text }]}>
+              Sleep mode is locking {sleepMode.blockedAppIds.length} apps
             </Text>
-            <Text style={[styles.sleepBannerSub, { color: theme.colors.textSecondary }]}>
-              Apps in your bedtime list stay blocked until wake time.
+            <Text style={[styles.sleepSub, { color: theme.colors.textSecondary }]}>
+              Bedtime schedule stays active until wake time.
             </Text>
           </View>
           <Pressable
+            accessibilityRole="button"
             onPress={() => updateSleepMode({ enabled: false })}
-            style={[styles.sleepOffBtn, { backgroundColor: theme.colors.surface }]}>
-            <Text style={[styles.sleepOffText, { color: theme.colors.text }]}>Turn Off</Text>
+            style={[
+              styles.inlineActionBtn,
+              { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+            ]}>
+            <Text style={[styles.inlineActionText, { color: theme.colors.text }]}>Turn off</Text>
           </Pressable>
         </Card>
       ) : null}
 
-      {/* Hero Focus Score & Daily Metrics Card */}
+      {/* Hero Summary Panel */}
       <Card style={styles.heroCard}>
-        <View style={styles.heroInner}>
+        <View style={styles.heroRow}>
           <ProgressRing
-            size={128}
-            strokeWidth={11}
+            size={132}
+            strokeWidth={9}
             progress={focusScore / 100}
             color={theme.colors.accent}
             trackColor={theme.colors.surfaceElevated}>
-            <Text style={[styles.scoreVal, { color: theme.colors.text }]}>{focusScore}</Text>
-            <Text style={[styles.scoreLabel, { color: theme.colors.textMuted }]}>FOCUS SCORE</Text>
+            <Text style={[styles.scoreValue, { color: theme.colors.text }]}>{focusScore}</Text>
+            <Text style={[styles.scoreCaption, { color: theme.colors.textSecondary }]}>
+              Focus score
+            </Text>
           </ProgressRing>
 
-          <View style={styles.heroStats}>
-            <View style={styles.metricLine}>
-              <Flame size={16} color={theme.colors.success} />
-              <View>
-                <Text style={[styles.metricValue, { color: theme.colors.text }]}>
-                  {formatMinutesToHours(todayData.focusMinutes)}{' '}
-                  <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>
-                    / {formatMinutesToHours(dailyFocusGoalMinutes)}
-                  </Text>
+          <View style={styles.metricsCol}>
+            <View style={styles.metricBlock}>
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                Deep focus
+              </Text>
+              <Text style={[styles.metricNumber, { color: theme.colors.text }]}>
+                {formatMinutesToHours(todayData.focusMinutes)}{' '}
+                <Text style={[styles.metricGoal, { color: theme.colors.textMuted }]}>
+                  / {formatMinutesToHours(dailyFocusGoalMinutes)}
                 </Text>
-                <Text style={[styles.metricCaption, { color: theme.colors.textSecondary }]}>
-                  Deep focus today
-                </Text>
-              </View>
+              </Text>
             </View>
 
-            <View style={styles.metricLine}>
-              <ShieldAlert size={16} color={theme.colors.accent} />
-              <View>
-                <Text style={[styles.metricValue, { color: theme.colors.text }]}>
-                  {todayData.shortsBlocked} blocked
+            <Hairline />
+
+            <View style={styles.metricSplit}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                  Screen time
                 </Text>
-                <Text style={[styles.metricCaption, { color: theme.colors.textSecondary }]}>
-                  Shorts & Reels stopped
+                <Text style={[styles.metricNumberSmall, { color: theme.colors.text }]}>
+                  {formatMinutesToHours(todayData.screenMinutes)}
                 </Text>
               </View>
-            </View>
-
-            <View style={styles.metricLine}>
-              <Zap size={16} color={theme.colors.warning} />
-              <View>
-                <Text style={[styles.metricValue, { color: theme.colors.text }]}>
-                  {formatMinutesToHours(todayData.screenMinutes)} • {todayData.pickups} pickups
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                  Blocked today
                 </Text>
-                <Text style={[styles.metricCaption, { color: theme.colors.textSecondary }]}>
-                  Total screen time
+                <Text style={[styles.metricNumberSmall, { color: theme.colors.accent }]}>
+                  {todayData.shortsBlocked}
                 </Text>
               </View>
             </View>
           </View>
         </View>
 
-        <View style={styles.heroButtons}>
+        <View style={styles.ctaRow}>
           <PrimaryButton
-            label="Start Focus Session"
+            label="Start focus session"
             icon={<Play size={16} color={theme.colors.accentText} />}
             onPress={() => router.push('/(tabs)/focus')}
             style={{ flex: 1 }}
@@ -236,166 +249,151 @@ export default function TodayDashboardScreen() {
         </View>
       </Card>
 
-      {/* Active Automations Card */}
-      <Card style={styles.sectionCard}>
-        <SectionHeader
-          title="Active Protections"
-          subtitle={
-            activeSchedules.length > 0
-              ? `${activeSchedules.map((s) => s.name).join(', ')} running`
-              : 'All rules free • No subscription paywalls'
-          }
-          right={
-            <Pressable onPress={() => router.push('/(tabs)/schedules')}>
-              <Text style={[styles.linkText, { color: theme.colors.accent }]}>Manage</Text>
-            </Pressable>
-          }
-        />
-        <View style={styles.autoGrid}>
-          <Pressable
-            onPress={() => router.push('/(tabs)/blocker')}
-            style={[
-              styles.autoTile,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-              },
-            ]}>
-            <Lock size={18} color={strictMode.enabled ? theme.colors.danger : theme.colors.accent} />
-            <Text style={[styles.autoTileTitle, { color: theme.colors.text }]}>Strict Mode</Text>
-            <Text style={[styles.autoTileSub, { color: theme.colors.textSecondary }]}>
-              {strictActive ? 'Locked' : strictMode.enabled ? 'Armed' : 'Off'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/(tabs)/schedules')}
-            style={[
-              styles.autoTile,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-              },
-            ]}>
-            <Moon size={18} color={sleepActive ? theme.colors.warning : theme.colors.accent} />
-            <Text style={[styles.autoTileTitle, { color: theme.colors.text }]}>Sleep Mode</Text>
-            <Text style={[styles.autoTileSub, { color: theme.colors.textSecondary }]}>
-              {sleepActive ? 'Active now' : sleepMode.enabled ? 'Scheduled' : 'Off'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/settings')}
-            style={[
-              styles.autoTile,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-              },
-            ]}>
-            <Sparkles size={18} color={theme.colors.success} />
-            <Text style={[styles.autoTileTitle, { color: theme.colors.text }]}>Theme</Text>
-            <Text style={[styles.autoTileSub, { color: theme.colors.textSecondary }]}>
-              {theme.name.split(' ')[0]}
-            </Text>
-          </Pressable>
+      {/* Active Protections — Flat Hairline Rows */}
+      <Card style={styles.listCard}>
+        <View style={styles.cardHeadPad}>
+          <SectionHeader
+            title="Protections"
+            subtitle={
+              activeSchedules.length > 0
+                ? `${activeSchedules.map((s) => s.name).join(', ')} active now`
+                : 'Live blocking rules running on device'
+            }
+          />
         </View>
+
+        {statusRows.map((row) => (
+          <Pressable
+            key={row.key}
+            accessibilityRole="button"
+            onPress={() => router.push(row.route)}
+            style={({ pressed }) => [
+              styles.navRow,
+              {
+                borderTopColor: theme.colors.border,
+                backgroundColor: pressed ? theme.colors.surfaceElevated : 'transparent',
+              },
+            ]}>
+            <View style={styles.navRowLeft}>
+              {row.icon}
+              <Text style={[styles.navRowLabel, { color: theme.colors.text }]}>{row.label}</Text>
+            </View>
+            <View style={styles.navRowRight}>
+              <Text style={[styles.navRowValue, { color: row.valueColor }]}>{row.value}</Text>
+              <ChevronRight size={16} color={theme.colors.textMuted} />
+            </View>
+          </Pressable>
+        ))}
       </Card>
 
-      {/* Quick App Guard */}
-      <Card style={styles.sectionCard}>
-        <SectionHeader
-          title="Quick App Limits"
-          subtitle="Tap to instantly block or unblock apps"
-          right={
-            <Pressable onPress={() => router.push('/(tabs)/blocker')}>
-              <Text style={[styles.linkText, { color: theme.colors.accent }]}>All Apps</Text>
-            </Pressable>
-          }
-        />
-        <View style={styles.appList}>
-          {apps.slice(0, 4).map((app) => {
-            const status = getAppEffectiveBlockStatus({
-              app,
-              schedules,
-              sleepMode,
-              isFocusSessionRunning,
-            });
-            const pct =
-              app.dailyLimitMinutes > 0
-                ? Math.min(100, Math.round((app.usedMinutesToday / app.dailyLimitMinutes) * 100))
-                : 0;
+      {/* App Limits — Flat Hairline Rows */}
+      <Card style={styles.listCard}>
+        <View style={styles.cardHeadPad}>
+          <SectionHeader
+            title="App limits"
+            subtitle="Daily usage against your configured caps"
+            right={
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/(tabs)/blocker')}
+                style={styles.textLinkHit}>
+                <Text style={[styles.textLink, { color: theme.colors.accent }]}>Manage all</Text>
+              </Pressable>
+            }
+          />
+        </View>
 
-            return (
-              <View key={app.id} style={styles.appRow}>
-                <View style={styles.appRowLeft}>
+        {apps.slice(0, 4).map((app) => {
+          const status = getAppEffectiveBlockStatus({
+            app,
+            schedules,
+            sleepMode,
+            isFocusSessionRunning,
+          });
+          const pct =
+            app.dailyLimitMinutes > 0
+              ? Math.min(100, Math.round((app.usedMinutesToday / app.dailyLimitMinutes) * 100))
+              : 0;
+
+          return (
+            <View
+              key={app.id}
+              style={[styles.appRow, { borderTopColor: theme.colors.border }]}>
+              <View style={styles.appInfo}>
+                <View style={styles.appTopLine}>
                   <Text style={[styles.appName, { color: theme.colors.text }]}>
                     {app.displayName}
                   </Text>
-                  <Text style={[styles.appSub, { color: theme.colors.textSecondary }]}>
-                    {app.usedMinutesToday}m used
-                    {app.dailyLimitMinutes > 0 ? ` / ${app.dailyLimitMinutes}m limit` : ''}
+                  <Text style={[styles.appMeta, { color: theme.colors.textSecondary }]}>
+                    {app.usedMinutesToday}m
+                    {app.dailyLimitMinutes > 0 ? ` / ${app.dailyLimitMinutes}m` : ''}
                   </Text>
+                </View>
+                <View
+                  style={[
+                    styles.track,
+                    { backgroundColor: theme.colors.surfaceElevated },
+                  ]}>
                   <View
                     style={[
-                      styles.progressTrack,
-                      { backgroundColor: theme.colors.surfaceElevated },
-                    ]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          width: `${pct}%`,
-                          backgroundColor: status.isEffectivelyBlocked
-                            ? theme.colors.danger
-                            : pct > 75
-                              ? theme.colors.warning
-                              : theme.colors.accent,
-                        },
-                      ]}
-                    />
-                  </View>
+                      styles.fill,
+                      {
+                        width: `${pct}%`,
+                        backgroundColor: status.isEffectivelyBlocked
+                          ? theme.colors.danger
+                          : pct > 75
+                            ? theme.colors.warning
+                            : theme.colors.accent,
+                      },
+                    ]}
+                  />
                 </View>
+              </View>
 
-                <Pressable
-                  onPress={() => {
-                    if (!app.isBlocked && status.reasons.length === 1 && status.reasons[0] === 'Sleep Mode') {
-                      toggleSleepModeApp(app.id);
-                    } else {
-                      toggleAppBlocked(app.id);
-                    }
-                  }}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (
+                    !app.isBlocked &&
+                    status.reasons.length === 1 &&
+                    status.reasons[0] === 'Sleep Mode'
+                  ) {
+                    toggleSleepModeApp(app.id);
+                  } else {
+                    toggleAppBlocked(app.id);
+                  }
+                }}
+                style={({ pressed }) => [
+                  styles.statusBtn,
+                  {
+                    backgroundColor: status.isEffectivelyBlocked
+                      ? theme.colors.dangerSoft
+                      : theme.colors.surfaceElevated,
+                    borderColor: status.isEffectivelyBlocked
+                      ? theme.colors.danger
+                      : theme.colors.border,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}>
+                <Text
                   style={[
-                    styles.blockBadge,
+                    styles.statusBtnText,
                     {
-                      backgroundColor: status.isEffectivelyBlocked
-                        ? theme.colors.dangerSoft
-                        : theme.colors.surfaceElevated,
-                      borderColor: status.isEffectivelyBlocked
+                      color: status.isEffectivelyBlocked
                         ? theme.colors.danger
-                        : theme.colors.border,
+                        : theme.colors.text,
                     },
                   ]}>
-                  <Text
-                    style={[
-                      styles.blockBadgeText,
-                      {
-                        color: status.isEffectivelyBlocked
-                          ? theme.colors.danger
-                          : theme.colors.textSecondary,
-                      },
-                    ]}>
-                    {status.isEffectivelyBlocked
-                      ? status.reasons[0] === 'Manual'
-                        ? 'Blocked'
-                        : status.reasons[0]
-                      : 'Block'}
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
+                  {status.isEffectivelyBlocked
+                    ? status.reasons[0] === 'Manual'
+                      ? 'Blocked'
+                      : status.reasons[0]
+                    : 'Block'}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
       </Card>
 
       <MindfulPauseModal
@@ -408,158 +406,200 @@ export default function TodayDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  topRow: {
+  header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACE.md,
   },
-  brandEyebrow: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.4,
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
   },
-  heroTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-    marginTop: 2,
+  brandMark: {
+    width: 38,
+    height: 38,
+  },
+  brandName: {
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  brandSub: {
+    fontSize: 13,
+    marginTop: 1,
   },
   iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
   sleepBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACE.md,
   },
-  sleepBannerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  sleepBannerSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  sleepOffBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  sleepOffText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  heroCard: {
-    gap: 16,
-  },
-  heroInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-  },
-  scoreVal: {
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: -1,
-  },
-  scoreLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginTop: 2,
-  },
-  heroStats: {
-    flex: 1,
-    gap: 12,
-  },
-  metricLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  metricValue: {
+  sleepTitle: {
     fontSize: 15,
     fontWeight: '700',
   },
-  metricCaption: {
-    fontSize: 12,
-  },
-  heroButtons: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  sectionCard: {
-    gap: 14,
-  },
-  linkText: {
+  sleepSub: {
     fontSize: 13,
-    fontWeight: '700',
+    marginTop: 2,
   },
-  autoGrid: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  autoTile: {
-    flex: 1,
-    borderRadius: 14,
+  inlineActionBtn: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
-    padding: 12,
-    gap: 6,
+    justifyContent: 'center',
   },
-  autoTileTitle: {
+  inlineActionText: {
     fontSize: 13,
     fontWeight: '700',
   },
-  autoTileSub: {
-    fontSize: 12,
+  heroCard: {
+    gap: SPACE.lg,
   },
-  appList: {
-    gap: 14,
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.lg,
+  },
+  scoreValue: {
+    fontSize: 34,
+    fontWeight: '700',
+    letterSpacing: -1,
+    fontVariant: ['tabular-nums'],
+  },
+  scoreCaption: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  metricsCol: {
+    flex: 1,
+    gap: SPACE.md,
+  },
+  metricBlock: {
+    gap: 2,
+  },
+  metricSplit: {
+    flexDirection: 'row',
+    gap: SPACE.md,
+  },
+  metricLabel: {
+    fontSize: 13,
+  },
+  metricNumber: {
+    fontSize: 20,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  metricGoal: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  metricNumberSmall: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    gap: SPACE.sm,
+  },
+  listCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  cardHeadPad: {
+    padding: SPACE.lg,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 54,
+    paddingHorizontal: SPACE.lg,
+    borderTopWidth: 1,
+  },
+  navRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+  },
+  navRowLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  navRowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+  },
+  navRowValue: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  textLinkHit: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingLeft: SPACE.sm,
+  },
+  textLink: {
+    fontSize: 14,
+    fontWeight: '600',
   },
   appRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACE.md,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    borderTopWidth: 1,
   },
-  appRowLeft: {
+  appInfo: {
     flex: 1,
-    gap: 4,
+    gap: 6,
+  },
+  appTopLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   appName: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
   },
-  appSub: {
-    fontSize: 12,
+  appMeta: {
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
   },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
+  track: {
+    height: 4,
+    borderRadius: 2,
     overflow: 'hidden',
-    marginTop: 2,
   },
-  progressFill: {
+  fill: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 2,
   },
-  blockBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+  statusBtn: {
+    minHeight: 40,
+    minWidth: 82,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  blockBadgeText: {
-    fontSize: 12,
+  statusBtnText: {
+    fontSize: 13,
     fontWeight: '700',
   },
 });

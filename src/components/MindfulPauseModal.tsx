@@ -1,53 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { ShieldCheck, Sparkles } from 'lucide-react-native';
+import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ShieldCheck } from 'lucide-react-native';
 import { ProgressRing } from '@/components/ProgressRing';
 import { PrimaryButton } from '@/components/ui';
+import { hapticSelection } from '@/services/haptics';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
 import { useKairoStore } from '@/store/useKairoStore';
-
-function KaiCompanionSvg({ accent }: { accent: string }) {
-  return (
-    <Svg width={96} height={96} viewBox="0 0 96 96">
-      <Circle cx={48} cy={48} r={46} fill={accent} fillOpacity={0.14} />
-      <Circle cx={48} cy={48} r={37} fill={accent} fillOpacity={0.24} />
-      <Circle cx={48} cy={48} r={28} fill={accent} />
-      {/* Peaceful closed crescent eyes */}
-      <Path
-        d="M34 45 Q38 40 42 45"
-        stroke="#FFFFFF"
-        strokeWidth={2.8}
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Path
-        d="M54 45 Q58 40 62 45"
-        stroke="#FFFFFF"
-        strokeWidth={2.8}
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* Gentle smile */}
-      <Path
-        d="M42 54 Q48 60 54 54"
-        stroke="#FFFFFF"
-        strokeWidth={2.6}
-        strokeLinecap="round"
-        fill="none"
-      />
-      {/* Soft cheek blush */}
-      <Circle cx={33} cy={52} r={3.5} fill="#FFA0C3" fillOpacity={0.45} />
-      <Circle cx={63} cy={52} r={3.5} fill="#FFA0C3" fillOpacity={0.45} />
-      {/* Tiny focus sparkle */}
-      <Path
-        d="M78 14 Q78 20 84 20 Q78 20 78 26 Q78 20 72 20 Q78 20 78 14 Z"
-        fill="#FFFFFF"
-        fillOpacity={0.9}
-      />
-    </Svg>
-  );
-}
 
 function MindfulPauseContent({
   appName,
@@ -72,30 +31,32 @@ function MindfulPauseContent({
 
   const breathPhase =
     remaining % 6 >= 3
-      ? 'Inhale slowly through your nose...'
-      : 'Exhale gently and check your intention...';
+      ? 'Inhale slowly through your nose'
+      : 'Exhale gently and check your intention';
 
   return (
     <View style={[styles.backdrop, { backgroundColor: theme.colors.bg }]}>
       <View
         style={[
-          styles.topPill,
+          styles.topBadge,
           { backgroundColor: theme.colors.accentSoft, borderColor: theme.colors.accent },
         ]}>
-        <Sparkles size={13} color={theme.colors.accent} />
-        <Text style={[styles.topBadgeText, { color: theme.colors.accent }]}>
-          MINDFUL PAUSE
-        </Text>
+        <View style={[styles.statusDot, { backgroundColor: theme.colors.accent }]} />
+        <Text style={[styles.topBadgeText, { color: theme.colors.accent }]}>Mindful pause</Text>
       </View>
 
       <View style={styles.ringWrap}>
         <ProgressRing
-          size={196}
-          strokeWidth={8}
+          size={188}
+          strokeWidth={6}
           progress={progress}
           color={theme.colors.accent}
-          trackColor={theme.colors.surfaceElevated}>
-          <KaiCompanionSvg accent={theme.colors.accent} />
+          trackColor={theme.colors.border}>
+          <Image
+            source={require('../../assets/images/splash-icon.png')}
+            style={styles.brandMark}
+            resizeMode="contain"
+          />
           <Text style={[styles.countText, { color: theme.colors.text }]}>
             {remaining > 0 ? `${remaining}s` : 'Ready'}
           </Text>
@@ -129,31 +90,39 @@ function MindfulPauseContent({
             <Text style={[styles.breathText, { color: theme.colors.text }]}>
               {remaining > 0
                 ? breathPhase
-                : 'Mindful pause complete — choose intentionally.'}
+                : 'Pause complete — choose intentionally.'}
             </Text>
           </View>
         ) : null}
 
         <View style={styles.actions}>
           <PrimaryButton
-            label="Return to Focus"
+            label="Return to focus"
             icon={<ShieldCheck size={18} color={theme.colors.accentText} />}
             onPress={onClose}
           />
           <Pressable
+            accessibilityRole="button"
             disabled={remaining > 0}
-            onPress={onClose}
+            onPress={() => {
+              hapticSelection();
+              onClose();
+            }}
             style={({ pressed }) => [
               styles.secondaryBtn,
               {
-                opacity: remaining > 0 ? 0.45 : pressed ? 0.72 : 1,
+                opacity: remaining > 0 ? 0.48 : pressed ? 0.8 : 1,
                 backgroundColor: theme.colors.surfaceElevated,
                 borderColor: theme.colors.border,
               },
             ]}>
-            <Text style={[styles.secondaryText, { color: theme.colors.textSecondary }]}>
+            <Text
+              style={[
+                styles.secondaryText,
+                { color: remaining > 0 ? theme.colors.textSecondary : theme.colors.text },
+              ]}>
               {remaining > 0
-                ? `Take a breath... ${remaining}s`
+                ? `Take a breath… ${remaining}s`
                 : `Continue to ${appName} (5m pass)`}
             </Text>
           </Pressable>
@@ -161,7 +130,7 @@ function MindfulPauseContent({
       </View>
 
       <Text style={[styles.footerText, { color: theme.colors.textMuted }]}>
-        Kairo • Your attention belongs to you
+        Kairo · Your attention belongs to you
       </Text>
     </View>
   );
@@ -188,45 +157,55 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 22,
-    gap: 16,
+    paddingHorizontal: SPACE.lg,
+    gap: SPACE.lg,
   },
-  topPill: {
+  topBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACE.sm,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
   },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
   topBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.4,
+    fontSize: 13,
+    fontWeight: '600',
   },
   ringWrap: {
-    marginVertical: 4,
+    marginVertical: SPACE.xs,
+  },
+  brandMark: {
+    width: 64,
+    height: 64,
+    borderRadius: RADIUS.md,
   },
   countText: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 4,
+    fontSize: 20,
+    fontWeight: '700',
+    marginTop: SPACE.xs,
+    fontVariant: ['tabular-nums'],
   },
   card: {
     width: '100%',
-    maxWidth: 360,
-    borderRadius: 26,
+    maxWidth: 368,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: 22,
+    padding: SPACE.xl,
     alignItems: 'center',
-    gap: 12,
+    gap: SPACE.md,
   },
   appHeading: {
-    fontSize: 23,
-    fontWeight: '800',
+    fontSize: 24,
+    fontWeight: '700',
     textAlign: 'center',
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
   },
   prompt: {
     fontSize: 14,
@@ -235,34 +214,37 @@ const styles = StyleSheet.create({
   },
   breathBox: {
     width: '100%',
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginVertical: 4,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md,
   },
   breathText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
+    lineHeight: 20,
   },
   actions: {
     width: '100%',
-    gap: 10,
-    marginTop: 4,
+    gap: SPACE.sm,
+    marginTop: SPACE.xs,
   },
   secondaryBtn: {
-    paddingVertical: 14,
-    borderRadius: 14,
+    minHeight: 46,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   footerText: {
-    fontSize: 12,
-    marginTop: 4,
+    fontSize: 13,
   },
 });

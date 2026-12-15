@@ -1,8 +1,29 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
-import { Download, Flame, RefreshCw, Share2, ShieldCheck, Smartphone, Upload, X } from 'lucide-react-native';
+import {
+  Download,
+  Flame,
+  RefreshCw,
+  Share2,
+  ShieldCheck,
+  Smartphone,
+  Upload,
+  X,
+} from 'lucide-react-native';
 import { Card, PrimaryButton, ScreenContainer, SectionHeader } from '@/components/ui';
+import { hapticSelection } from '@/services/haptics';
 import {
   WEEKDAY_SHORT,
   computeFocusStreak,
@@ -10,6 +31,7 @@ import {
 } from '@/services/rulesEngine';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
 
 export default function AnalyticsScreen() {
   const theme = useKairoTheme();
@@ -53,14 +75,14 @@ export default function AnalyticsScreen() {
     [apps]
   );
 
-  const chartHeight = 150;
+  const chartHeight = 152;
   const chartWidth = 310;
   const slotWidth = chartWidth / Math.max(1, last7.length);
 
   const handleShareExport = async () => {
     try {
       await Share.share({
-        title: 'Kairo Backup JSON',
+        title: 'Kairo backup JSON',
         message: exportDataJson(),
       });
     } catch {
@@ -72,13 +94,16 @@ export default function AnalyticsScreen() {
     <ScreenContainer>
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: theme.colors.text }]}>Insights & Reports</Text>
+          <Text style={[styles.title, { color: theme.colors.text }]}>Insights</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-            100% local analytics • Synced from device Usage Stats
+            On-device usage synced from system stats
           </Text>
         </View>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Refresh device usage stats"
           onPress={() => {
+            hapticSelection();
             syncNativeUsageStats().catch(() => {});
           }}
           style={[
@@ -89,76 +114,107 @@ export default function AnalyticsScreen() {
         </Pressable>
       </View>
 
-      {/* Summary 2x2 Grid */}
-      <View style={styles.statsGrid}>
-        <Card style={styles.statCard}>
-          <Flame size={18} color={theme.colors.success} />
-          <Text style={[styles.statVal, { color: theme.colors.text }]}>
-            {formatMinutesToHours(totals.focusMin)}
-          </Text>
-          <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-            7-day Focus Time
-          </Text>
-        </Card>
+      {/* Unified 2x2 hairline metrics table */}
+      <Card style={styles.metricsCard}>
+        <View style={styles.metricsRow}>
+          <View
+            style={[
+              styles.metricCell,
+              { borderRightWidth: 1, borderRightColor: theme.colors.border },
+            ]}>
+            <View style={styles.metricHead}>
+              <Flame size={15} color={theme.colors.accent} />
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                7-day focus
+              </Text>
+            </View>
+            <Text style={[styles.metricVal, { color: theme.colors.text }]}>
+              {formatMinutesToHours(totals.focusMin)}
+            </Text>
+          </View>
 
-        <Card style={styles.statCard}>
-          <ShieldCheck size={18} color={theme.colors.accent} />
-          <Text style={[styles.statVal, { color: theme.colors.text }]}>
-            {totals.shortsBlocked}
-          </Text>
-          <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-            Shorts/Reels Blocked
-          </Text>
-        </Card>
+          <View style={styles.metricCell}>
+            <View style={styles.metricHead}>
+              <ShieldCheck size={15} color={theme.colors.success} />
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                Feeds blocked
+              </Text>
+            </View>
+            <Text style={[styles.metricVal, { color: theme.colors.text }]}>
+              {totals.shortsBlocked}
+            </Text>
+          </View>
+        </View>
 
-        <Card style={styles.statCard}>
-          <Smartphone size={18} color={theme.colors.warning} />
-          <Text style={[styles.statVal, { color: theme.colors.text }]}>
-            {formatMinutesToHours(totals.avgScreenMin)}
-          </Text>
-          <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-            Avg Daily Screen
-          </Text>
-        </Card>
+        <View style={[styles.metricsRow, { borderTopWidth: 1, borderTopColor: theme.colors.border }]}>
+          <View
+            style={[
+              styles.metricCell,
+              { borderRightWidth: 1, borderRightColor: theme.colors.border },
+            ]}>
+            <View style={styles.metricHead}>
+              <Smartphone size={15} color={theme.colors.warning} />
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                Daily screen avg
+              </Text>
+            </View>
+            <Text style={[styles.metricVal, { color: theme.colors.text }]}>
+              {formatMinutesToHours(totals.avgScreenMin)}
+            </Text>
+          </View>
 
-        <Card style={styles.statCard}>
-          <Flame size={18} color={theme.colors.danger} />
-          <Text style={[styles.statVal, { color: theme.colors.text }]}>{streak} days</Text>
-          <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-            Current Streak
-          </Text>
-        </Card>
-      </View>
+          <View style={styles.metricCell}>
+            <View style={styles.metricHead}>
+              <Flame size={15} color={theme.colors.warning} />
+              <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
+                Current streak
+              </Text>
+            </View>
+            <Text style={[styles.metricVal, { color: theme.colors.text }]}>
+              {streak} {streak === 1 ? 'day' : 'days'}
+            </Text>
+          </View>
+        </View>
+      </Card>
 
-      {/* 7-Day Focus vs Screen Time Chart */}
+      {/* 7-day focus vs screen time chart */}
       <Card style={styles.card}>
         <SectionHeader
-          title="7-Day Focus vs. Screen Time"
-          subtitle="Track distraction decline alongside deep work growth"
+          title="7-day focus vs. screen time"
+          subtitle="Compare daily deep focus against tracked screen time"
         />
 
         <View style={styles.legendRow}>
           <View style={styles.legendItem}>
             <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
             <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>
-              Deep Focus
+              Deep focus
             </Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.dot, { backgroundColor: theme.colors.border }]} />
             <Text style={[styles.legendText, { color: theme.colors.textSecondary }]}>
-              Screen Time
+              Screen time
             </Text>
           </View>
         </View>
 
         <View style={styles.chartWrap}>
-          <Svg width="100%" height={chartHeight + 28} viewBox={`0 0 ${chartWidth} ${chartHeight + 28}`}>
+          <Svg
+            width="100%"
+            height={chartHeight + 28}
+            viewBox={`0 0 ${chartWidth} ${chartHeight + 28}`}>
             {last7.map((point, idx) => {
               const xBase = idx * slotWidth + 6;
               const barW = Math.max(10, (slotWidth - 16) / 2);
-              const screenH = Math.max(6, (point.screenMinutes / maxMinutes) * (chartHeight - 16));
-              const focusH = Math.max(6, (point.focusMinutes / maxMinutes) * (chartHeight - 16));
+              const screenH = Math.max(
+                6,
+                (point.screenMinutes / maxMinutes) * (chartHeight - 16)
+              );
+              const focusH = Math.max(
+                6,
+                (point.focusMinutes / maxMinutes) * (chartHeight - 16)
+              );
               const d = new Date(`${point.date}T12:00:00`);
               const dayLabel = WEEKDAY_SHORT[d.getDay()] ?? point.date.slice(-2);
 
@@ -182,8 +238,8 @@ export default function AnalyticsScreen() {
                   />
                   <SvgText
                     x={xBase + barW + 1}
-                    y={chartHeight + 18}
-                    fontSize={10}
+                    y={chartHeight + 19}
+                    fontSize={11}
                     fill={theme.colors.textMuted}
                     textAnchor="middle">
                     {dayLabel}
@@ -195,17 +251,21 @@ export default function AnalyticsScreen() {
         </View>
       </Card>
 
-      {/* Top Distracting Apps Breakdown */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="App Usage Breakdown"
-          subtitle="Today's tracked usage vs daily caps"
-        />
+      {/* App usage breakdown */}
+      <Card style={styles.listCard}>
+        <View style={styles.cardHeadPad}>
+          <SectionHeader
+            title="App usage today"
+            subtitle="Tracked time against your daily limits"
+          />
+        </View>
         {sortedApps.map((app) => {
           const maxApp = Math.max(1, sortedApps[0]?.usedMinutesToday ?? 1);
           const pct = Math.round((app.usedMinutesToday / maxApp) * 100);
           return (
-            <View key={app.id} style={styles.appBarRow}>
+            <View
+              key={app.id}
+              style={[styles.appBarRow, { borderTopColor: theme.colors.border }]}>
               <View style={styles.appBarTop}>
                 <Text style={[styles.appName, { color: theme.colors.text }]}>
                   {app.displayName}
@@ -215,8 +275,7 @@ export default function AnalyticsScreen() {
                   {app.dailyLimitMinutes > 0 ? ` / ${app.dailyLimitMinutes}m` : ''}
                 </Text>
               </View>
-              <View
-                style={[styles.barTrack, { backgroundColor: theme.colors.surfaceElevated }]}>
+              <View style={[styles.barTrack, { backgroundColor: theme.colors.surfaceElevated }]}>
                 <View
                   style={[
                     styles.barFill,
@@ -234,11 +293,11 @@ export default function AnalyticsScreen() {
         })}
       </Card>
 
-      {/* Open Data Export & Import */}
+      {/* Open JSON Backup & Restore */}
       <Card style={styles.card}>
         <SectionHeader
-          title="Backup & Restore (Open JSON)"
-          subtitle="Back up your rules, schedules, whitelists & history — or restore on a new phone"
+          title="Backup & restore"
+          subtitle="Export rules, schedules, whitelists, and history as plain JSON"
         />
         <View style={styles.exportBtns}>
           <PrimaryButton
@@ -249,14 +308,14 @@ export default function AnalyticsScreen() {
             style={{ flex: 1 }}
           />
           <PrimaryButton
-            label="Share Backup"
+            label="Share backup"
             icon={<Share2 size={16} color={theme.colors.accentText} />}
             onPress={handleShareExport}
             style={{ flex: 1 }}
           />
         </View>
         <PrimaryButton
-          label="Import / Restore JSON Backup"
+          label="Restore from JSON"
           variant="secondary"
           icon={<Upload size={16} color={theme.colors.text} />}
           onPress={() => {
@@ -275,15 +334,19 @@ export default function AnalyticsScreen() {
             ]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-                Restore Kairo Backup
+                Restore backup
               </Text>
-              <Pressable onPress={() => setImportModalOpen(false)}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close restore dialog"
+                onPress={() => setImportModalOpen(false)}
+                style={styles.closeBtn}>
                 <X size={20} color={theme.colors.text} />
               </Pressable>
             </View>
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
-              Paste a previously exported Kairo JSON backup below to restore your apps, schedules,
-              whitelisted channels, themes, and focus history.
+            <Text style={[styles.modalSub, { color: theme.colors.textSecondary }]}>
+              Paste a Kairo JSON export to restore your apps, schedules, YouTube channels, theme,
+              and history.
             </Text>
             <TextInput
               value={importDraft}
@@ -301,19 +364,19 @@ export default function AnalyticsScreen() {
               ]}
             />
             {importStatus ? (
-              <Text style={{ color: theme.colors.warning, fontSize: 12, fontWeight: '700' }}>
+              <Text style={{ color: theme.colors.warning, fontSize: 13, fontWeight: '600' }}>
                 {importStatus}
               </Text>
             ) : null}
             <PrimaryButton
-              label="Restore Backup"
+              label="Restore backup"
               onPress={() => {
                 const res = importDataJson(importDraft);
                 if (res.ok) {
                   setImportDraft('');
                   setImportModalOpen(false);
                   if (Platform.OS !== 'web') {
-                    Alert.alert('Kairo', 'Backup restored and synced to native shield!');
+                    Alert.alert('Kairo', 'Backup restored and synced to native shield.');
                   }
                 } else {
                   setImportStatus(res.error ?? 'Invalid JSON');
@@ -332,10 +395,12 @@ export default function AnalyticsScreen() {
               { backgroundColor: theme.colors.bg, borderColor: theme.colors.border },
             ]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-                Kairo JSON Export
-              </Text>
-              <Pressable onPress={() => setExportModalOpen(false)}>
+              <Text style={[styles.modalTitle, { color: theme.colors.text }]}>JSON export</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close export dialog"
+                onPress={() => setExportModalOpen(false)}
+                style={styles.closeBtn}>
                 <X size={20} color={theme.colors.text} />
               </Pressable>
             </View>
@@ -356,48 +421,66 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
+    gap: SPACE.md,
   },
   refreshBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 2,
+    lineHeight: 20,
   },
-  statsGrid: {
+  metricsCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  metricsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
   },
-  statCard: {
-    width: '48.3%',
+  metricCell: {
+    flex: 1,
+    padding: SPACE.lg,
+    gap: SPACE.sm,
+  },
+  metricHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
   },
-  statVal: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
+  metricLabel: {
+    fontSize: 13,
+    fontWeight: '500',
   },
-  statLabel: {
-    fontSize: 12,
+  metricVal: {
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
   },
   card: {
-    gap: 12,
+    gap: SPACE.md,
+  },
+  listCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  cardHeadPad: {
+    padding: SPACE.lg,
   },
   legendRow: {
     flexDirection: 'row',
-    gap: 16,
+    gap: SPACE.lg,
   },
   legendItem: {
     flexDirection: 'row',
@@ -410,7 +493,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   legendText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
   },
   chartWrap: {
@@ -418,45 +501,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   appBarRow: {
-    gap: 6,
+    borderTopWidth: 1,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    gap: SPACE.sm,
   },
   appBarTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
   appName: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  appMinutes: {
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '600',
   },
+  appMinutes: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
   barTrack: {
-    height: 8,
-    borderRadius: 4,
+    height: 6,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   barFill: {
     height: '100%',
-    borderRadius: 4,
+    borderRadius: 3,
   },
   exportBtns: {
     flexDirection: 'row',
-    gap: 10,
+    gap: SPACE.sm,
   },
   modalOverlay: {
     flex: 1,
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.72)',
-    padding: 20,
+    backgroundColor: 'rgba(6, 10, 18, 0.78)',
+    padding: SPACE.lg,
   },
   modalCard: {
-    maxHeight: '78%',
-    borderRadius: 20,
+    maxHeight: '80%',
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: 18,
-    gap: 12,
+    padding: SPACE.lg,
+    gap: SPACE.md,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -465,22 +553,35 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  modalSub: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   jsonScroll: {
     maxHeight: 420,
   },
   jsonText: {
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   importInput: {
     minHeight: 160,
     maxHeight: 260,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    padding: 12,
-    fontSize: 12,
+    padding: SPACE.md,
+    fontSize: 13,
     textAlignVertical: 'top',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
 });

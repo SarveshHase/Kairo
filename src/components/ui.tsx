@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKairoTheme } from '@/theme/ThemeProvider';
+import { RADIUS, SPACE } from '@/theme/themes';
 import { hapticSelection } from '@/services/haptics';
 
 export function ScreenContainer({
@@ -66,6 +67,11 @@ export function Card({
   );
 }
 
+export function Hairline({ style }: { style?: StyleProp<ViewStyle> }) {
+  const theme = useKairoTheme();
+  return <View style={[styles.hairline, { backgroundColor: theme.colors.border }, style]} />;
+}
+
 export function SectionHeader({
   title,
   subtitle,
@@ -112,6 +118,7 @@ export function Chip({
 
   return (
     <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
       onPress={() => {
         if (onPress) {
           hapticSelection();
@@ -124,6 +131,7 @@ export function Chip({
           backgroundColor: selected ? palette.bg : theme.colors.surfaceElevated,
           borderColor: selected ? palette.fg : theme.colors.border,
           opacity: pressed && onPress ? 0.78 : 1,
+          transform: [{ scale: pressed && onPress ? 0.97 : 1 }],
         },
       ]}>
       <Text
@@ -144,6 +152,7 @@ export function SettingSwitchRow({
   onValueChange,
   icon,
   disabled = false,
+  borderTop = false,
 }: {
   title: string;
   subtitle?: string;
@@ -151,10 +160,16 @@ export function SettingSwitchRow({
   onValueChange: (next: boolean) => void;
   icon?: React.ReactNode;
   disabled?: boolean;
+  borderTop?: boolean;
 }) {
   const theme = useKairoTheme();
   return (
-    <View style={[styles.switchRow, disabled && { opacity: 0.5 }]}>
+    <View
+      style={[
+        styles.switchRow,
+        borderTop && { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: SPACE.md },
+        disabled && { opacity: 0.48 },
+      ]}>
       {icon ? <View style={styles.switchIcon}>{icon}</View> : null}
       <View style={styles.switchTextWrap}>
         <Text style={[styles.switchTitle, { color: theme.colors.text }]}>{title}</Text>
@@ -172,7 +187,7 @@ export function SettingSwitchRow({
           onValueChange(next);
         }}
         trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
-        thumbColor={theme.isDark ? '#FFFFFF' : '#FFFFFF'}
+        thumbColor="#FFFFFF"
       />
     </View>
   );
@@ -215,6 +230,7 @@ export function PrimaryButton({
 
   return (
     <Pressable
+      accessibilityRole="button"
       disabled={disabled}
       onPress={() => {
         hapticSelection();
@@ -225,7 +241,8 @@ export function PrimaryButton({
         {
           backgroundColor: bg,
           borderColor: border,
-          opacity: disabled ? 0.45 : pressed ? 0.82 : 1,
+          opacity: disabled ? 0.42 : pressed ? 0.88 : 1,
+          transform: [{ scale: pressed && !disabled ? 0.985 : 1 }],
         },
         style,
       ]}>
@@ -241,42 +258,49 @@ const styles = StyleSheet.create({
   },
   inner: {
     flex: 1,
-    paddingHorizontal: 18,
+    paddingHorizontal: SPACE.lg,
   },
   scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 36,
-    gap: 16,
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.xxl + SPACE.sm,
+    gap: SPACE.lg,
   },
   card: {
-    borderRadius: 20,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: 16,
+    padding: SPACE.lg,
+  },
+  hairline: {
+    height: 1,
+    width: '100%',
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: SPACE.md,
   },
   sectionHeaderText: {
     flex: 1,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   sectionSubtitle: {
-    fontSize: 13,
+    fontSize: 14,
     marginTop: 2,
+    lineHeight: 20,
   },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
+    justifyContent: 'center',
   },
   chipText: {
     fontSize: 13,
@@ -285,13 +309,15 @@ const styles = StyleSheet.create({
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 6,
+    justifyContent: 'space-between',
+    gap: SPACE.md,
+    minHeight: 48,
+    paddingVertical: 4,
   },
   switchIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -301,24 +327,27 @@ const styles = StyleSheet.create({
   switchTitle: {
     fontSize: 15,
     fontWeight: '600',
+    lineHeight: 20,
   },
   switchSubtitle: {
-    fontSize: 12,
+    fontSize: 13,
     marginTop: 2,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   button: {
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
+    gap: SPACE.sm,
+    paddingVertical: 12,
     paddingHorizontal: 18,
-    borderRadius: 14,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   buttonText: {
     fontSize: 15,
     fontWeight: '700',
+    letterSpacing: -0.1,
   },
 });
