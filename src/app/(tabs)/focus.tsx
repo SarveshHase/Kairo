@@ -62,8 +62,19 @@ export default function FocusTimerScreen() {
   const isRunning = activeTimer?.isRunning ?? false;
   const isPaused = activeTimer?.isPaused ?? false;
   const isBreakPhase = activeTimer?.isBreakPhase ?? false;
+  const standaloneStrictLocked = Boolean(
+    strictMode.activeUntilTimestamp && strictMode.activeUntilTimestamp > nowMs
+  );
   const effectiveStrict =
-    activeTimer && activeTimer.isRunning ? activeTimer.strictMode : strictMode.enabled;
+    standaloneStrictLocked ||
+    (activeTimer && activeTimer.isRunning ? activeTimer.strictMode : strictMode.enabled);
+
+  // Refresh standalone strict lock clock even when timer is idle
+  useEffect(() => {
+    if (!strictMode.activeUntilTimestamp) return;
+    const id = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [strictMode.activeUntilTimestamp]);
 
   const idleTargetSeconds = useMemo(() => {
     if (mode === 'pomodoro') return pomodoroWorkMinutes * 60;
@@ -523,12 +534,14 @@ export default function FocusTimerScreen() {
         <SettingSwitchRow
           title="Strict Mode (No-Loophole)"
           subtitle={
-            isRunning
-              ? 'Locked while session is running'
-              : 'Blocks ending the timer early, tampering with Settings, and uninstalling until complete'
+            standaloneStrictLocked && strictMode.activeUntilTimestamp
+              ? `Standalone Strict Lock active until ${new Date(strictMode.activeUntilTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — cannot be disabled early`
+              : isRunning
+                ? 'Locked while session is running'
+                : 'Blocks ending the timer early, tampering with Settings, and uninstalling until complete'
           }
           value={effectiveStrict}
-          disabled={isRunning}
+          disabled={isRunning || standaloneStrictLocked}
           onValueChange={(next) => {
             updateStrictMode({ enabled: next });
           }}

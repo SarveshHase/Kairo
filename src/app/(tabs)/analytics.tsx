@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
-import { Download, Flame, RefreshCw, Share2, ShieldCheck, Smartphone, X } from 'lucide-react-native';
+import { Download, Flame, RefreshCw, Share2, ShieldCheck, Smartphone, Upload, X } from 'lucide-react-native';
 import { Card, PrimaryButton, ScreenContainer, SectionHeader } from '@/components/ui';
 import {
   WEEKDAY_SHORT,
@@ -17,9 +17,13 @@ export default function AnalyticsScreen() {
   const apps = useKairoStore((s) => s.apps);
   const sessions = useKairoStore((s) => s.sessions);
   const exportDataJson = useKairoStore((s) => s.exportDataJson);
+  const importDataJson = useKairoStore((s) => s.importDataJson);
   const syncNativeUsageStats = useKairoStore((s) => s.syncNativeUsageStats);
 
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importDraft, setImportDraft] = useState('');
+  const [importStatus, setImportStatus] = useState<string | null>(null);
 
   const last7 = useMemo(() => dailyHistory.slice(-7), [dailyHistory]);
   const totals = useMemo(() => {
@@ -230,11 +234,11 @@ export default function AnalyticsScreen() {
         })}
       </Card>
 
-      {/* Open Data Export */}
+      {/* Open Data Export & Import */}
       <Card style={styles.card}>
         <SectionHeader
-          title="Own Your Data"
-          subtitle="Export or share your complete Kairo history & rules as open JSON"
+          title="Backup & Restore (Open JSON)"
+          subtitle="Back up your rules, schedules, whitelists & history — or restore on a new phone"
         />
         <View style={styles.exportBtns}>
           <PrimaryButton
@@ -251,7 +255,74 @@ export default function AnalyticsScreen() {
             style={{ flex: 1 }}
           />
         </View>
+        <PrimaryButton
+          label="Import / Restore JSON Backup"
+          variant="secondary"
+          icon={<Upload size={16} color={theme.colors.text} />}
+          onPress={() => {
+            setImportStatus(null);
+            setImportModalOpen(true);
+          }}
+        />
       </Card>
+
+      <Modal visible={importModalOpen} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.colors.bg, borderColor: theme.colors.border },
+            ]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+                Restore Kairo Backup
+              </Text>
+              <Pressable onPress={() => setImportModalOpen(false)}>
+                <X size={20} color={theme.colors.text} />
+              </Pressable>
+            </View>
+            <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
+              Paste a previously exported Kairo JSON backup below to restore your apps, schedules,
+              whitelisted channels, themes, and focus history.
+            </Text>
+            <TextInput
+              value={importDraft}
+              onChangeText={setImportDraft}
+              multiline
+              placeholder='{"app":"Kairo","data":{...}}'
+              placeholderTextColor={theme.colors.textMuted}
+              style={[
+                styles.importInput,
+                {
+                  backgroundColor: theme.colors.surfaceElevated,
+                  borderColor: theme.colors.border,
+                  color: theme.colors.text,
+                },
+              ]}
+            />
+            {importStatus ? (
+              <Text style={{ color: theme.colors.warning, fontSize: 12, fontWeight: '700' }}>
+                {importStatus}
+              </Text>
+            ) : null}
+            <PrimaryButton
+              label="Restore Backup"
+              onPress={() => {
+                const res = importDataJson(importDraft);
+                if (res.ok) {
+                  setImportDraft('');
+                  setImportModalOpen(false);
+                  if (Platform.OS !== 'web') {
+                    Alert.alert('Kairo', 'Backup restored and synced to native shield!');
+                  }
+                } else {
+                  setImportStatus(res.error ?? 'Invalid JSON');
+                }
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={exportModalOpen} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
@@ -402,5 +473,14 @@ const styles = StyleSheet.create({
   jsonText: {
     fontSize: 11,
     lineHeight: 16,
+  },
+  importInput: {
+    minHeight: 160,
+    maxHeight: 260,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    fontSize: 12,
+    textAlignVertical: 'top',
   },
 });

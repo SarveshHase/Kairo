@@ -27,6 +27,7 @@ import java.util.Calendar
 class KairoAccessibilityService : AccessibilityService() {
 
   private var lastRedirectMs = 0L
+  private var lastCountedShortMs = 0L
   private var lastBlockOverlayMs = 0L
   private var lastStudyRedirectMs = 0L
   private var lastMiniplayerActionMs = 0L
@@ -103,7 +104,7 @@ class KairoAccessibilityService : AccessibilityService() {
     if (pkg == "com.google.android.youtube" && (rules.blockYoutubeShorts || rules.youtubeStudyModeEnabled)) {
       if (isYoutubeShortsActive(root)) {
         if (performBackDebounced(now)) {
-          KairoRulesStore.incrementShortsBlocked(this)
+          recordShortBlockedDebounced(now)
         }
         return
       }
@@ -152,7 +153,7 @@ class KairoAccessibilityService : AccessibilityService() {
             pendingMiniplayerKill = true
             if (now - lastStudyRedirectMs >= 1400L) {
               lastStudyRedirectMs = now
-              KairoRulesStore.incrementShortsBlocked(this)
+              recordShortBlockedDebounced(now)
               // Collapse watch page, then immediately kill miniplayer on the next window update
               performGlobalAction(GLOBAL_ACTION_BACK)
               if (now - lastBlockOverlayMs >= 1800L) {
@@ -203,7 +204,7 @@ class KairoAccessibilityService : AccessibilityService() {
     if (pkg == "com.instagram.android" && rules.blockInstagramReels) {
       if (isInstagramReelsActive(root)) {
         if (exitInstagramReelsDebounced(root, now)) {
-          KairoRulesStore.incrementShortsBlocked(this)
+          recordShortBlockedDebounced(now)
         }
         return
       }
@@ -213,7 +214,7 @@ class KairoAccessibilityService : AccessibilityService() {
     if (pkg == "com.snapchat.android" && rules.blockSnapchatSpotlight) {
       if (isSnapchatSpotlightActive(root)) {
         if (exitSnapchatSpotlightDebounced(root, now)) {
-          KairoRulesStore.incrementShortsBlocked(this)
+          recordShortBlockedDebounced(now)
         }
         return
       }
@@ -231,7 +232,7 @@ class KairoAccessibilityService : AccessibilityService() {
         showOverlay(pkg, isHardBlock = true, reason = "TikTok Feed shielded by Kairo", rules = rules)
       }
       if (redirectHomeDebounced(now)) {
-        KairoRulesStore.incrementShortsBlocked(this)
+        recordShortBlockedDebounced(now)
       }
       return
     }
@@ -240,7 +241,7 @@ class KairoAccessibilityService : AccessibilityService() {
     if (pkg == "com.reddit.frontpage" && rules.blockRedditFeed) {
       if (isRedditInfiniteFeedActive(root)) {
         if (exitRedditFeedDebounced(root, now)) {
-          KairoRulesStore.incrementShortsBlocked(this)
+          recordShortBlockedDebounced(now)
         }
         return
       }
@@ -250,7 +251,7 @@ class KairoAccessibilityService : AccessibilityService() {
     if ((pkg == "com.twitter.android" || pkg == "com.x.android") && rules.blockXFeed) {
       if (isXHomeFeedActive(root)) {
         if (exitXHomeFeedDebounced(root, pkg, now, rules)) {
-          KairoRulesStore.incrementShortsBlocked(this)
+          recordShortBlockedDebounced(now)
         }
         return
       }
@@ -886,6 +887,13 @@ class KairoAccessibilityService : AccessibilityService() {
     return findNodeContainingTextOrDesc(root, sensitiveWords) != null
   }
 
+  private fun recordShortBlockedDebounced(now: Long) {
+    // 4-second per-attempt cooldown guarantees opening a single Reel/Short only increments by +1
+    if (now - lastCountedShortMs < 4000L) return
+    lastCountedShortMs = now
+    KairoRulesStore.incrementShortsBlocked(this)
+  }
+
   private fun performBackDebounced(now: Long, cooldownMs: Long = 900L): Boolean {
     if (now - lastRedirectMs < cooldownMs) return false
     lastRedirectMs = now
@@ -912,6 +920,9 @@ class KairoAccessibilityService : AccessibilityService() {
       putExtra("isHardBlock", isHardBlock)
       putExtra("pauseSeconds", rules.mindfulPauseSeconds)
       putExtra("message", reason)
+      putExtra("blockSoundEnabled", rules.blockSoundEnabled)
+      putExtra("blockSoundId", rules.blockSoundId)
+      putExtra("blockSoundLoop", rules.blockSoundLoop)
     }
     startService(intent)
   }

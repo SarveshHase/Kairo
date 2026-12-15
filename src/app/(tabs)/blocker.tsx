@@ -666,12 +666,14 @@ export default function BlockerScreen() {
           title="Prevent Uninstall During Lock"
           subtitle="Requires Android Device Admin or iOS ManagedSettings app removal lock"
           value={strictMode.preventUninstall}
+          disabled={strictLockActive}
           onValueChange={(preventUninstall) => updateStrictMode({ preventUninstall })}
         />
         <SettingSwitchRow
           title="Block Device Settings Tampering"
           subtitle="Prevents force-stopping AccessibilityService mid-session"
           value={strictMode.blockDeviceSettings}
+          disabled={strictLockActive}
           onValueChange={(blockDeviceSettings) => updateStrictMode({ blockDeviceSettings })}
         />
         <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>

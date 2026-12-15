@@ -1,5 +1,6 @@
 import type {
   AppBlockRule,
+  BlockSoundConfig,
   DailyUsagePoint,
   FocusSessionRecord,
   MindfulPauseConfig,
@@ -141,6 +142,7 @@ export function buildNativeBlockerPayload(params: {
   strictMode: StrictModeConfig;
   isFocusSessionRunning: boolean;
   focusSessionUntilMs?: number | null;
+  blockSound?: BlockSoundConfig;
   now?: Date;
 }): NativeBlockerPayload {
   const now = params.now ?? new Date();
@@ -229,6 +231,11 @@ export function buildNativeBlockerPayload(params: {
       ? (params.focusSessionUntilMs ?? null)
       : null,
     focusBlockedPackages: params.apps.map((a) => a.packageName),
+    blockSound: params.blockSound ?? {
+      enabled: true,
+      soundId: 'diwaliRoast',
+      loop: true,
+    },
   };
 }
 

@@ -82,7 +82,28 @@ export interface SleepModeConfig {
   blockedAppIds: string[];
 }
 
-export type SoundTrackId = 'rain' | 'brownNoise' | 'whiteNoise' | 'forest' | 'binauralAlpha';
+export type SoundTrackId =
+  | 'diwaliRoast'
+  | 'rain'
+  | 'brownNoise'
+  | 'whiteNoise'
+  | 'forest'
+  | 'binauralAlpha';
+
+export type BlockSoundId = SoundTrackId | 'none';
+
+export interface BlockSoundConfig {
+  enabled: boolean;
+  soundId: BlockSoundId;
+  loop: boolean;
+}
+
+export type NudgeTone = 'gentle' | 'playful' | 'roast';
+
+export interface WittyNudgesConfig {
+  enabled: boolean;
+  tone: NudgeTone;
+}
 
 export interface SoundTrackState {
   id: SoundTrackId;
@@ -156,4 +177,5 @@ export interface NativeBlockerPayload {
   activeScheduleNames: string[];
   focusSessionUntilMs: number | null;
   focusBlockedPackages: string[];
+  blockSound: BlockSoundConfig;
 }

@@ -76,6 +76,9 @@ data class KairoNativeRules(
   val strictLockedUntilMs: Long = 0L,
   val focusSessionUntilMs: Long = 0L,
   val focusBlockedPackages: Set<String> = emptySet(),
+  val blockSoundEnabled: Boolean = true,
+  val blockSoundId: String = "diwaliRoast",
+  val blockSoundLoop: Boolean = true,
   val schedules: List<NativeScheduleRule> = emptyList(),
   val sleepMode: NativeSleepModeRule = NativeSleepModeRule()
 ) {
@@ -117,7 +120,16 @@ object KairoRulesStore {
   private const val KEY_RULES_JSON = "rules_json"
   private const val KEY_STRICT_UNTIL = "strict_until_ms"
   private const val KEY_SHORTS_BLOCKED_TODAY = "shorts_blocked_today"
+  private const val KEY_SHORTS_BLOCKED_DATE = "shorts_blocked_date"
   private const val KEY_PASS_PREFIX = "temp_pass_"
+
+  private fun todayKey(): String {
+    val cal = Calendar.getInstance()
+    val y = cal.get(Calendar.YEAR)
+    val m = (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
+    val d = cal.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0')
+    return "$y-$m-$d"
+  }
 
   fun saveRulesJson(context: Context, json: String) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -140,13 +152,23 @@ object KairoRulesStore {
 
   fun incrementShortsBlocked(context: Context) {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    val current = prefs.getInt(KEY_SHORTS_BLOCKED_TODAY, 0)
-    prefs.edit().putInt(KEY_SHORTS_BLOCKED_TODAY, current + 1).apply()
+    val today = todayKey()
+    val storedDate = prefs.getString(KEY_SHORTS_BLOCKED_DATE, null)
+    val current = if (storedDate == today) prefs.getInt(KEY_SHORTS_BLOCKED_TODAY, 0) else 0
+    prefs.edit()
+      .putString(KEY_SHORTS_BLOCKED_DATE, today)
+      .putInt(KEY_SHORTS_BLOCKED_TODAY, current + 1)
+      .apply()
   }
 
   fun getShortsBlockedCount(context: Context): Int {
-    return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      .getInt(KEY_SHORTS_BLOCKED_TODAY, 0)
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val today = todayKey()
+    return if (prefs.getString(KEY_SHORTS_BLOCKED_DATE, null) == today) {
+      prefs.getInt(KEY_SHORTS_BLOCKED_TODAY, 0)
+    } else {
+      0
+    }
   }
 
   fun grantTemporaryPass(context: Context, pkg: String, durationMs: Long) {
@@ -208,6 +230,7 @@ object KairoRulesStore {
       val pause = root.optJSONObject("mindfulPause")
       val study = root.optJSONObject("youtubeStudyMode")
       val strict = root.optJSONObject("strictMode")
+      val blockSound = root.optJSONObject("blockSound")
 
       val whitelist = mutableSetOf<String>()
       val wlArr = study?.optJSONArray("whitelistedChannels")
@@ -287,6 +310,9 @@ object KairoRulesStore {
         strictLockedUntilMs = effectiveStrictUntil,
         focusSessionUntilMs = focusSessionUntilMs,
         focusBlockedPackages = focusBlocked,
+        blockSoundEnabled = blockSound?.optBoolean("enabled", true) ?: true,
+        blockSoundId = blockSound?.optString("soundId", "diwaliRoast") ?: "diwaliRoast",
+        blockSoundLoop = blockSound?.optBoolean("loop", true) ?: true,
         schedules = scheduleList,
         sleepMode = sleepRule
       )

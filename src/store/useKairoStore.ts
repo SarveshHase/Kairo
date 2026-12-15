@@ -6,6 +6,7 @@ import type {
   ActiveTimerState,
   AppBlockRule,
   AppCategory,
+  BlockSoundConfig,
   DailyUsagePoint,
   FocusMode,
   FocusSessionRecord,
@@ -18,8 +19,10 @@ import type {
   SoundTrackState,
   StrictModeConfig,
   ThemeId,
+  WittyNudgesConfig,
   YoutubeStudyMode,
 } from '@/types/kairo';
+import { syncWittyNudgeSchedules } from '@/services/wittyNotifications';
 
 const STORAGE_KEY = 'kairo_state_v2';
 
@@ -127,39 +130,46 @@ export const DEFAULT_SCHEDULES: ScheduleRule[] = [
 
 export const DEFAULT_SOUNDS: SoundTrackState[] = [
   {
+    id: 'diwaliRoast',
+    label: 'Diwali Wake-Up Roast',
+    subtitle: 'Custom voice alert on loop • Instant snap-out-of-it',
+    enabled: false,
+    volume: 1.0,
+  },
+  {
     id: 'rain',
     label: 'Soft Rain',
     subtitle: 'Filtered steady rainfall',
     enabled: true,
-    volume: 0.6,
+    volume: 0.7,
   },
   {
     id: 'brownNoise',
     label: 'Brown Noise',
     subtitle: 'Deep warm focus rumble',
     enabled: false,
-    volume: 0.5,
+    volume: 0.6,
   },
   {
     id: 'binauralAlpha',
     label: 'Alpha 10 Hz',
     subtitle: 'Binaural calm focus wave',
     enabled: false,
-    volume: 0.35,
+    volume: 0.45,
   },
   {
     id: 'forest',
     label: 'Forest Wind',
     subtitle: 'Gentle pine breeze',
     enabled: false,
-    volume: 0.45,
+    volume: 0.55,
   },
   {
     id: 'whiteNoise',
     label: 'White Noise',
     subtitle: 'Crisp acoustic masking',
     enabled: false,
-    volume: 0.3,
+    volume: 0.4,
   },
 ];
 
@@ -185,6 +195,8 @@ interface PersistedSlice {
   sessions: FocusSessionRecord[];
   dailyHistory: DailyUsagePoint[];
   sounds: SoundTrackState[];
+  blockSound: BlockSoundConfig;
+  wittyNudges: WittyNudgesConfig;
   pomodoroWorkMinutes: number;
   pomodoroBreakMinutes: number;
   countdownMinutes: number;
@@ -267,12 +279,17 @@ interface KairoStore extends PersistedSlice {
   recordFocusSession: (session: Omit<FocusSessionRecord, 'id'>) => void;
   incrementShortsBlocked: (count?: number) => void;
 
-  // Ambient focus sounds
+  // Ambient focus sounds & Block alert audio
   toggleSoundTrack: (id: SoundTrackId) => void;
   setSoundVolume: (id: SoundTrackId, volume: number) => void;
+  updateBlockSound: (patch: Partial<BlockSoundConfig>) => void;
+
+  // Witty notifications (Duolingo / Zomato style)
+  updateWittyNudges: (patch: Partial<WittyNudgesConfig>) => void;
 
   // Data ownership
   exportDataJson: () => string;
+  importDataJson: (rawJson: string) => { ok: boolean; error?: string };
   resetAllData: () => Promise<void>;
 }
 
@@ -324,6 +341,15 @@ const initialPersistedState = (): PersistedSlice => ({
   sessions: [],
   dailyHistory: buildSeedHistory(),
   sounds: DEFAULT_SOUNDS,
+  blockSound: {
+    enabled: true,
+    soundId: 'diwaliRoast',
+    loop: true,
+  },
+  wittyNudges: {
+    enabled: true,
+    tone: 'playful',
+  },
   pomodoroWorkMinutes: 25,
   pomodoroBreakMinutes: 5,
   countdownMinutes: 45,
@@ -345,6 +371,8 @@ function pickPersisted(state: KairoStore): PersistedSlice {
     sessions: state.sessions,
     dailyHistory: state.dailyHistory,
     sounds: state.sounds,
+    blockSound: state.blockSound,
+    wittyNudges: state.wittyNudges,
     pomodoroWorkMinutes: state.pomodoroWorkMinutes,
     pomodoroBreakMinutes: state.pomodoroBreakMinutes,
     countdownMinutes: state.countdownMinutes,
@@ -403,9 +431,18 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
           }
         }
 
+        // Ensure newly added bundled sound tracks (like diwaliRoast) appear even for existing saved state
+        const savedSounds = parsed.sounds ?? [];
+        const mergedSounds = DEFAULT_SOUNDS.map(
+          (def) => savedSounds.find((s) => s.id === def.id) ?? def
+        );
+
         set((prev) => ({
           ...prev,
           ...parsed,
+          sounds: mergedSounds,
+          blockSound: parsed.blockSound ?? prev.blockSound,
+          wittyNudges: parsed.wittyNudges ?? prev.wittyNudges,
           activeTimer: finalTimer,
           isFocusSessionRunning: resumedRunning && !(finalTimer?.isBreakPhase ?? false),
           activeFocusMode: finalTimer?.mode ?? prev.activeFocusMode,
@@ -442,6 +479,7 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
     await get().refreshPermissions();
     await get().syncNativeUsageStats();
     await get().syncToNative();
+    syncWittyNudgeSchedules(get().wittyNudges).catch(() => {});
   },
 
   refreshPermissions: async () => {
@@ -511,11 +549,19 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       strictMode: s.strictMode,
       isFocusSessionRunning: s.isFocusSessionRunning,
       focusSessionUntilMs: activeEndMs,
+      blockSound: s.blockSound,
     });
     await KairoBlocker.syncBlockingRules(payload);
   },
 
   emergencyUnblockAll: async () => {
+    const strictLocked = Boolean(
+      get().strictMode.activeUntilTimestamp && get().strictMode.activeUntilTimestamp! > Date.now()
+    );
+    if (strictLocked) {
+      // Never allow bypassing an active Strict Lock via emergency unblock!
+      return;
+    }
     set((s) => ({
       isFocusSessionRunning: false,
       activeTimer: null,
@@ -663,6 +709,25 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
   },
 
   updateStrictMode: (patch) => {
+    const current = get().strictMode;
+    const lockedNow = Boolean(
+      current.activeUntilTimestamp && current.activeUntilTimestamp > Date.now()
+    );
+    if (lockedNow) {
+      // No-loophole enforcement: while a Standalone or Focus Strict Lock is active,
+      // prevent turning off strict mode, anti-uninstall, or settings tamper lock!
+      const safePatch: Partial<StrictModeConfig> = { ...patch };
+      if (safePatch.enabled === false) delete safePatch.enabled;
+      if (safePatch.preventUninstall === false) delete safePatch.preventUninstall;
+      if (safePatch.blockDeviceSettings === false) delete safePatch.blockDeviceSettings;
+      if (Object.keys(safePatch).length === 0) return;
+      set((s) => ({
+        strictMode: { ...s.strictMode, ...safePatch },
+      }));
+      persistAndSyncNow(get);
+      return;
+    }
+
     set((s) => ({
       strictMode: { ...s.strictMode, ...patch },
       activeTimer:
@@ -940,6 +1005,22 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
     persistAndSyncNow(get);
   },
 
+  updateBlockSound: (patch) => {
+    set((s) => ({
+      blockSound: { ...s.blockSound, ...patch },
+    }));
+    persistAndSyncNow(get);
+  },
+
+  updateWittyNudges: (patch) => {
+    set((s) => ({
+      wittyNudges: { ...s.wittyNudges, ...patch },
+    }));
+    const next = get().wittyNudges;
+    syncWittyNudgeSchedules(next).catch(() => {});
+    persistAndSyncNow(get);
+  },
+
   exportDataJson: () => {
     const snapshot = {
       app: 'Kairo',
@@ -948,6 +1029,31 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       data: pickPersisted(get()),
     };
     return JSON.stringify(snapshot, null, 2);
+  },
+
+  importDataJson: (rawJson) => {
+    try {
+      const parsed = JSON.parse(rawJson) as { app?: string; data?: Partial<PersistedSlice> };
+      const data = parsed.data ?? (parsed as unknown as Partial<PersistedSlice>);
+      if (!data || typeof data !== 'object' || !Array.isArray(data.apps)) {
+        return { ok: false, error: 'Invalid Kairo backup JSON format.' };
+      }
+      const savedSounds = data.sounds ?? [];
+      const mergedSounds = DEFAULT_SOUNDS.map(
+        (def) => savedSounds.find((s) => s.id === def.id) ?? def
+      );
+      set((s) => ({
+        ...s,
+        ...data,
+        sounds: mergedSounds,
+        blockSound: data.blockSound ?? s.blockSound,
+        wittyNudges: data.wittyNudges ?? s.wittyNudges,
+      }));
+      persistAndSyncNow(get);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not parse JSON. Check that you pasted the full backup.' };
+    }
   },
 
   resetAllData: async () => {

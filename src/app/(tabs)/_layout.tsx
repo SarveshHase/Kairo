@@ -4,6 +4,7 @@ import {
   BarChart3,
   CalendarClock,
   Flame,
+  Music,
   Shield,
   Timer,
 } from 'lucide-react-native';
@@ -27,7 +28,7 @@ export default function TabLayout() {
           paddingTop: 6,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '600',
         },
       }}>
@@ -35,35 +36,42 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Today',
-          tabBarIcon: ({ color, size }) => <Flame size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <Flame size={size - 4} color={color} />,
         }}
       />
       <Tabs.Screen
         name="focus"
         options={{
           title: 'Focus',
-          tabBarIcon: ({ color, size }) => <Timer size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <Timer size={size - 4} color={color} />,
         }}
       />
       <Tabs.Screen
         name="blocker"
         options={{
           title: 'Blocker',
-          tabBarIcon: ({ color, size }) => <Shield size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <Shield size={size - 4} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="sounds"
+        options={{
+          title: 'Sounds',
+          tabBarIcon: ({ color, size }) => <Music size={size - 4} color={color} />,
         }}
       />
       <Tabs.Screen
         name="schedules"
         options={{
           title: 'Schedules',
-          tabBarIcon: ({ color, size }) => <CalendarClock size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <CalendarClock size={size - 4} color={color} />,
         }}
       />
       <Tabs.Screen
         name="analytics"
         options={{
           title: 'Insights',
-          tabBarIcon: ({ color, size }) => <BarChart3 size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <BarChart3 size={size - 4} color={color} />,
         }}
       />
     </Tabs>

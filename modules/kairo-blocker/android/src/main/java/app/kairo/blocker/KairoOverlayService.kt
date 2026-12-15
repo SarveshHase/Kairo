@@ -15,6 +15,8 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.CountDownTimer
 import android.os.IBinder
@@ -44,6 +46,7 @@ class KairoOverlayService : Service() {
   private var overlayView: View? = null
   private var timer: CountDownTimer? = null
   private var guardianView: KairoGuardianView? = null
+  private var mediaPlayer: MediaPlayer? = null
 
   private val calmQuotes = listOf(
     "A 5-second pause beats a 45-minute scroll.",
@@ -59,10 +62,70 @@ class KairoOverlayService : Service() {
     val pauseSeconds = intent?.getIntExtra("pauseSeconds", 10) ?: 10
     val message = intent?.getStringExtra("message")
       ?: "Take a slow breath. Is opening this worth your Kairos?"
+    val rules = KairoRulesStore.loadRules(this)
+    val soundEnabled = intent?.getBooleanExtra("blockSoundEnabled", rules.blockSoundEnabled) ?: rules.blockSoundEnabled
+    val soundId = intent?.getStringExtra("blockSoundId") ?: rules.blockSoundId
+    val soundLoop = intent?.getBooleanExtra("blockSoundLoop", rules.blockSoundLoop) ?: rules.blockSoundLoop
 
     removeOverlay()
     showOverlay(targetPkg, isHardBlock, pauseSeconds, message)
+    if (isHardBlock && soundEnabled && soundId != "none") {
+      startBlockAlertAudio(soundId, soundLoop)
+    }
     return START_NOT_STICKY
+  }
+
+  private fun mapSoundIdToRawName(soundId: String): String? {
+    return when (soundId) {
+      "diwaliRoast" -> "kairo_sound_diwali_roast"
+      "rain" -> "kairo_sound_rain"
+      "brownNoise" -> "kairo_sound_brown_noise"
+      "whiteNoise" -> "kairo_sound_white_noise"
+      "forest" -> "kairo_sound_forest_wind"
+      "binauralAlpha" -> "kairo_sound_binaural_alpha"
+      else -> null
+    }
+  }
+
+  private fun startBlockAlertAudio(soundId: String, loop: Boolean) {
+    stopBlockAlertAudio()
+    val rawName = mapSoundIdToRawName(soundId) ?: return
+    val resId = resources.getIdentifier(rawName, "raw", packageName)
+    if (resId == 0) return
+
+    try {
+      val afd = resources.openRawResourceFd(resId) ?: return
+      val player = MediaPlayer().apply {
+        setAudioAttributes(
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        )
+        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+        isLooping = loop
+        prepare()
+        start()
+      }
+      afd.close()
+      mediaPlayer = player
+    } catch (_: Exception) {
+      stopBlockAlertAudio()
+    }
+  }
+
+  private fun stopBlockAlertAudio() {
+    mediaPlayer?.let { player ->
+      try {
+        if (player.isPlaying) player.stop()
+      } catch (_: Exception) {
+      }
+      try {
+        player.release()
+      } catch (_: Exception) {
+      }
+    }
+    mediaPlayer = null
   }
 
   private fun resolveAppLabel(pkg: String): String {
@@ -455,6 +518,7 @@ class KairoOverlayService : Service() {
   }
 
   private fun removeOverlay() {
+    stopBlockAlertAudio()
     timer?.cancel()
     timer = null
     guardianView?.stopAnimation()

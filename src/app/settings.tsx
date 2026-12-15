@@ -1,19 +1,39 @@
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check, Minus, Plus, RefreshCw, RotateCcw, ShieldOff, Sparkles } from 'lucide-react-native';
-import { Card, PrimaryButton, ScreenContainer, SectionHeader } from '@/components/ui';
+import {
+  BellRing,
+  Check,
+  Minus,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShieldOff,
+  Sparkles,
+} from 'lucide-react-native';
+import {
+  Card,
+  Chip,
+  PrimaryButton,
+  ScreenContainer,
+  SectionHeader,
+  SettingSwitchRow,
+} from '@/components/ui';
 import { formatMinutesToHours } from '@/services/rulesEngine';
+import { sendTestWittyNudge } from '@/services/wittyNotifications';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
 import { THEME_LIST } from '@/theme/themes';
+import type { NudgeTone } from '@/types/kairo';
 
 export default function SettingsScreen() {
   const theme = useKairoTheme();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const themeId = useKairoStore((s) => s.themeId);
   const dailyFocusGoalMinutes = useKairoStore((s) => s.dailyFocusGoalMinutes);
+  const wittyNudges = useKairoStore((s) => s.wittyNudges);
   const setTheme = useKairoStore((s) => s.setTheme);
   const setDailyFocusGoal = useKairoStore((s) => s.setDailyFocusGoal);
+  const updateWittyNudges = useKairoStore((s) => s.updateWittyNudges);
   const resetAllData = useKairoStore((s) => s.resetAllData);
   const syncToNative = useKairoStore((s) => s.syncToNative);
   const emergencyUnblockAll = useKairoStore((s) => s.emergencyUnblockAll);
@@ -38,6 +58,50 @@ export default function SettingsScreen() {
           </Text>
         </Card>
       ) : null}
+
+      {/* Witty Notifications (Zomato / Duolingo Style) */}
+      <Card style={styles.card}>
+        <SectionHeader
+          title="Witty Nudges & Reminders"
+          subtitle="Duolingo & Zomato-style notifications to pull you back into focus"
+          right={<BellRing size={18} color={theme.colors.warning} />}
+        />
+
+        <SettingSwitchRow
+          title="Enable Daily Witty Nudges"
+          subtitle="Morning kickoff, afternoon rescue, streak saver & late-night scroll check"
+          value={wittyNudges.enabled}
+          onValueChange={(enabled) => updateWittyNudges({ enabled })}
+        />
+
+        <View style={styles.chipsRow}>
+          {(
+            [
+              { id: 'gentle', label: 'Gentle ☀️' },
+              { id: 'playful', label: 'Zomato Playful 🛵' },
+              { id: 'roast', label: 'Duolingo Roast 🦉' },
+            ] as { id: NudgeTone; label: string }[]
+          ).map((item) => (
+            <Chip
+              key={item.id}
+              label={item.label}
+              tone="warning"
+              selected={wittyNudges.tone === item.id}
+              onPress={() => updateWittyNudges({ tone: item.id, enabled: true })}
+            />
+          ))}
+        </View>
+
+        <PrimaryButton
+          label="Send Test Nudge (2s)"
+          variant="secondary"
+          icon={<BellRing size={16} color={theme.colors.text} />}
+          onPress={async () => {
+            const msg = await sendTestWittyNudge(wittyNudges.tone);
+            showNotice(`Scheduled in 2s:\n"${msg.title}"\n${msg.body}`);
+          }}
+        />
+      </Card>
 
       {/* Theme Gallery */}
       <Card style={styles.card}>
@@ -116,7 +180,7 @@ export default function SettingsScreen() {
       <Card style={styles.card}>
         <SectionHeader
           title="Shield Controls"
-          subtitle="Force-sync native rules or clear all active app blocks"
+          subtitle="Force-sync rules to background Android/iOS services or clear unlocked blocks"
         />
         <PrimaryButton
           label="Sync Rules to Native Shield Now"
@@ -124,7 +188,7 @@ export default function SettingsScreen() {
           icon={<RefreshCw size={16} color={theme.colors.text} />}
           onPress={async () => {
             await syncToNative();
-            showNotice('Native blocking rules synced.');
+            showNotice('Native blocking rules & alert sound synced.');
           }}
         />
         <PrimaryButton
@@ -133,7 +197,7 @@ export default function SettingsScreen() {
           icon={<ShieldOff size={16} color={theme.colors.danger} />}
           onPress={async () => {
             await emergencyUnblockAll();
-            showNotice('All app blocks, Sleep Mode, and schedules paused.');
+            showNotice('Unblocked all non-strict-locked apps and paused schedules.');
           }}
         />
       </Card>
@@ -166,6 +230,11 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   card: {
     gap: 14,
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   themeList: {
     gap: 10,

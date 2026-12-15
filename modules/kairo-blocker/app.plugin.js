@@ -39,8 +39,20 @@ function withKairoAndroidXml(config) {
       );
       const xmlDir = path.join(resDir, 'xml');
       const valuesDir = path.join(resDir, 'values');
+      const rawDir = path.join(resDir, 'raw');
       fs.mkdirSync(xmlDir, { recursive: true });
       fs.mkdirSync(valuesDir, { recursive: true });
+      fs.mkdirSync(rawDir, { recursive: true });
+
+      // Bundle Kairo sound assets into Android res/raw/ so KairoOverlayService can play them natively on loop
+      const soundsSrcDir = path.join(modConfig.modRequest.projectRoot, 'assets', 'sounds');
+      if (fs.existsSync(soundsSrcDir)) {
+        for (const filename of fs.readdirSync(soundsSrcDir)) {
+          if (!filename.endsWith('.mp3') && !filename.endsWith('.wav')) continue;
+          const safeRawName = `kairo_sound_${filename.toLowerCase().replace(/[^a-z0-9_.]/g, '_')}`;
+          fs.copyFileSync(path.join(soundsSrcDir, filename), path.join(rawDir, safeRawName));
+        }
+      }
 
       fs.writeFileSync(
         path.join(xmlDir, 'kairo_accessibility_service_config.xml'),
