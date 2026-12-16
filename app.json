@@ -67,7 +67,8 @@
       ],
       "expo-notifications",
       "./modules/kairo-blocker/app.plugin.js",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true
