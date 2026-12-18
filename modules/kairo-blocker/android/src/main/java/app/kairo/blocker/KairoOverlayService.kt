@@ -6,10 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +19,7 @@ import android.os.CountDownTimer
 import android.os.IBinder
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
@@ -40,7 +40,7 @@ class KairoOverlayService : Service() {
   private var windowManager: WindowManager? = null
   private var overlayView: View? = null
   private var timer: CountDownTimer? = null
-  private var emblemView: KairoHourglassEmblemView? = null
+  private var haloRingView: KairoBreathingRingView? = null
   private var mediaPlayer: MediaPlayer? = null
   private var currentTargetPkg: String? = null
   private var currentIsHardBlock: Boolean = false
@@ -260,17 +260,38 @@ class KairoOverlayService : Service() {
       }
     }
 
-    // 2. Calm pulsing Kairo hourglass emblem
-    val emblem = KairoHourglassEmblemView(
-      this,
-      Color.parseColor(accentHex),
-      Color.parseColor("#F0A030")
-    ).apply {
-      layoutParams = LinearLayout.LayoutParams(dp(136), dp(136)).apply {
+    // 2. Real Kairo K-hourglass app mark inside a calm breathing halo ring
+    val emblemContainer = FrameLayout(this).apply {
+      layoutParams = LinearLayout.LayoutParams(dp(124), dp(124)).apply {
         bottomMargin = dp(20)
       }
     }
-    emblemView = emblem
+    val ringView = KairoBreathingRingView(this, Color.parseColor(accentHex)).apply {
+      layoutParams = FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT,
+        FrameLayout.LayoutParams.MATCH_PARENT
+      )
+    }
+    haloRingView = ringView
+
+    val logoResId = resources.getIdentifier("kairo_overlay_logo", "drawable", packageName)
+    val logoImg = ImageView(this).apply {
+      if (logoResId != 0) {
+        setImageResource(logoResId)
+      } else {
+        resolveAppIcon(packageName)?.let { setImageDrawable(it) }
+      }
+      scaleType = ImageView.ScaleType.CENTER_CROP
+      outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+          outline.setRoundRect(0, 0, view.width, view.height, dp(18).toFloat())
+        }
+      }
+      clipToOutline = true
+      layoutParams = FrameLayout.LayoutParams(dp(74), dp(74), Gravity.CENTER)
+    }
+    emblemContainer.addView(ringView)
+    emblemContainer.addView(logoImg)
 
     // 3. Kairo Deep slate card (16dp radius, 1px hairline border)
     val card = LinearLayout(this).apply {
@@ -496,7 +517,7 @@ class KairoOverlayService : Service() {
     }
 
     contentColumn.addView(badgePill)
-    contentColumn.addView(emblem)
+    contentColumn.addView(emblemContainer)
     contentColumn.addView(card)
     contentColumn.addView(footer)
     rootBackdrop.addView(contentColumn)
@@ -530,8 +551,8 @@ class KairoOverlayService : Service() {
     currentIsHardBlock = false
     timer?.cancel()
     timer = null
-    emblemView?.stopAnimation()
-    emblemView = null
+    haloRingView?.stopAnimation()
+    haloRingView = null
     overlayView?.let { view ->
       try {
         windowManager?.removeView(view)
@@ -550,12 +571,11 @@ class KairoOverlayService : Service() {
 }
 
 /**
- * Calm geometric Kairo hourglass emblem with a slow breathing halo.
+ * Subtle breathing halo ring placed behind Kairo's real K-hourglass logo artwork.
  */
-private class KairoHourglassEmblemView(
+private class KairoBreathingRingView(
   context: Context,
-  private val accentColor: Int,
-  private val amberColor: Int
+  private val accentColor: Int
 ) : View(context) {
 
   private var pulse = 0f
@@ -570,16 +590,11 @@ private class KairoHourglassEmblemView(
     }
   }
 
-  private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.STROKE
-  }
   private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.FILL
   }
-  private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+  private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE
-    strokeCap = Paint.Cap.ROUND
-    strokeJoin = Paint.Join.ROUND
   }
 
   override fun onAttachedToWindow() {
@@ -600,64 +615,17 @@ private class KairoHourglassEmblemView(
     super.onDraw(canvas)
     val cx = width / 2f
     val cy = height / 2f
-    val baseR = minOf(width, height) * 0.32f
+    val baseR = minOf(width, height) * 0.36f
 
-    // 1. Subtle breathing outer halo
+    // Soft pulsing outer glow
     fillPaint.color = accentColor
-    fillPaint.alpha = (20 + (pulse * 18).toInt())
-    canvas.drawCircle(cx, cy, baseR * (1.38f + pulse * 0.12f), fillPaint)
+    fillPaint.alpha = (22 + (pulse * 22).toInt())
+    canvas.drawCircle(cx, cy, baseR * (1.22f + pulse * 0.12f), fillPaint)
 
-    // 2. Dark slate emblem disc with crisp 1.5dp accent ring
-    fillPaint.color = Color.parseColor("#121926")
-    fillPaint.alpha = 255
-    canvas.drawCircle(cx, cy, baseR, fillPaint)
-
+    // Crisp hairline accent ring around the logo
     ringPaint.color = accentColor
-    ringPaint.alpha = (165 + (pulse * 60).toInt())
-    ringPaint.strokeWidth = baseR * 0.06f
-    canvas.drawCircle(cx, cy, baseR, ringPaint)
-
-    // 3. Geometric K-hourglass monogram inside disc
-    val h = baseR * 0.54f
-    val w = baseR * 0.44f
-
-    // Warm amber sand pinch at the waist
-    fillPaint.color = amberColor
-    fillPaint.alpha = (190 + (pulse * 55).toInt())
-    val sandPath = Path().apply {
-      moveTo(cx - w * 0.28f, cy - h * 0.56f)
-      lineTo(cx + w * 0.28f, cy - h * 0.56f)
-      lineTo(cx, cy - h * 0.04f)
-      close()
-    }
-    canvas.drawPath(sandPath, fillPaint)
-    canvas.drawCircle(cx, cy + h * 0.36f, baseR * 0.09f, fillPaint)
-
-    // Crisp teal K / hourglass frame strokes
-    strokePaint.color = accentColor
-    strokePaint.strokeWidth = baseR * 0.11f
-
-    // Left vertical stem of K
-    canvas.drawLine(cx - w * 0.65f, cy - h, cx - w * 0.65f, cy + h, strokePaint)
-
-    // Upper & lower curved arms forming hourglass waist
-    val upperArm = Path().apply {
-      moveTo(cx - w * 0.62f, cy)
-      quadTo(cx - w * 0.05f, cy - h * 0.15f, cx + w * 0.62f, cy - h)
-    }
-    val lowerArm = Path().apply {
-      moveTo(cx - w * 0.62f, cy)
-      quadTo(cx - w * 0.05f, cy + h * 0.15f, cx + w * 0.62f, cy + h)
-    }
-    canvas.drawPath(upperArm, strokePaint)
-    canvas.drawPath(lowerArm, strokePaint)
-
-    // Subtle arc ticks matching the Kairo app mark
-    ringPaint.color = Color.parseColor("#243046")
-    ringPaint.alpha = 255
-    ringPaint.strokeWidth = baseR * 0.04f
-    val arcRect = RectF(cx - baseR * 1.18f, cy - baseR * 1.18f, cx + baseR * 1.18f, cy + baseR * 1.18f)
-    canvas.drawArc(arcRect, -55f, 35f, false, ringPaint)
-    canvas.drawArc(arcRect, 125f, 35f, false, ringPaint)
+    ringPaint.alpha = (110 + (pulse * 80).toInt())
+    ringPaint.strokeWidth = minOf(width, height) * 0.014f
+    canvas.drawCircle(cx, cy, baseR * (1.06f + pulse * 0.04f), ringPaint)
   }
 }

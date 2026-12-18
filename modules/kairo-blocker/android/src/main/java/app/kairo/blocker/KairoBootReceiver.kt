@@ -22,6 +22,7 @@ class KairoBootReceiver : BroadcastReceiver() {
       if (rules.strictLockedUntilMs in 1..now) {
         KairoRulesStore.setStrictUntil(context, 0L)
       }
+      KairoMonitorService.syncState(context)
     }
   }
 }

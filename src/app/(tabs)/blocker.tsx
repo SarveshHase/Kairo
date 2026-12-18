@@ -266,14 +266,8 @@ export default function BlockerScreen() {
         ) : (
           [
             {
-              label: 'Accessibility service',
-              desc: 'Blocks apps, Shorts, Reels, and Study Mode',
-              ok: permissions.accessibilityService,
-              action: () => KairoBlocker.openAccessibilitySettings(),
-            },
-            {
               label: 'Usage access',
-              desc: 'Tracks daily app timers and screen time',
+              desc: 'Blocks apps, daily limits & schedules (UPI-safe — no Accessibility needed)',
               ok: permissions.usageStats,
               action: () => KairoBlocker.requestUsageStatsPermission(),
             },
@@ -282,6 +276,12 @@ export default function BlockerScreen() {
               desc: 'Shows the Mindful Pause and block screen',
               ok: permissions.overlayPermission,
               action: () => KairoBlocker.requestOverlayPermission(),
+            },
+            {
+              label: 'Accessibility service (optional)',
+              desc: 'Only needed for Reels, Shorts & YouTube Study Mode. Scoped to social apps — toggle off here if your UPI app flags it',
+              ok: permissions.accessibilityService,
+              action: () => KairoBlocker.openAccessibilitySettings(),
             },
             {
               label: 'Device admin',

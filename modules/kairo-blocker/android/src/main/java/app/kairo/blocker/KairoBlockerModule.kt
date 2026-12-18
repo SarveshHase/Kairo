@@ -144,18 +144,21 @@ class KairoBlockerModule : Module() {
 
     AsyncFunction("syncBlockingRules") { payloadJson: String ->
       KairoRulesStore.saveRulesJson(ctx, payloadJson)
+      KairoMonitorService.syncState(ctx)
       true
     }
 
     AsyncFunction("startStrictSession") { durationSeconds: Int, _: Boolean ->
       val untilMs = System.currentTimeMillis() + (durationSeconds.toLong() * 1000L)
       KairoRulesStore.setStrictUntil(ctx, untilMs)
+      KairoMonitorService.syncState(ctx)
       true
     }
 
     AsyncFunction("stopStrictSession") {
       if (System.currentTimeMillis() >= KairoRulesStore.getStrictUntil(ctx)) {
         KairoRulesStore.setStrictUntil(ctx, 0L)
+        KairoMonitorService.syncState(ctx)
         true
       } else {
         // Strict lock still active; refuse premature clear

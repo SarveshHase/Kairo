@@ -12,7 +12,8 @@ const ACCESSIBILITY_XML = `<?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewSelected|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagReportViewIds"
+    android:packageNames="com.google.android.youtube,com.instagram.android,com.reddit.frontpage,com.twitter.android,com.x.android,com.snapchat.android,com.zhiliaoapp.musically,com.ss.android.ugc.trill,com.zhiliaoapp.musically.go"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="120"
     android:description="@string/kairo_accessibility_description" />
@@ -40,9 +41,17 @@ function withKairoAndroidXml(config) {
       const xmlDir = path.join(resDir, 'xml');
       const valuesDir = path.join(resDir, 'values');
       const rawDir = path.join(resDir, 'raw');
+      const drawableDir = path.join(resDir, 'drawable');
       fs.mkdirSync(xmlDir, { recursive: true });
       fs.mkdirSync(valuesDir, { recursive: true });
       fs.mkdirSync(rawDir, { recursive: true });
+      fs.mkdirSync(drawableDir, { recursive: true });
+
+      // Bundle Kairo's real K-hourglass logo for the native Android block overlay
+      const iconSrcPath = path.join(modConfig.modRequest.projectRoot, 'assets', 'images', 'icon.png');
+      if (fs.existsSync(iconSrcPath)) {
+        fs.copyFileSync(iconSrcPath, path.join(drawableDir, 'kairo_overlay_logo.png'));
+      }
 
       // Bundle Kairo sound assets into Android res/raw/ so KairoOverlayService can play them natively on loop
       const soundsSrcDir = path.join(modConfig.modRequest.projectRoot, 'assets', 'sounds');
@@ -124,6 +133,35 @@ function withKairoAndroidManifest(config) {
           'android:exported': 'false',
           'android:foregroundServiceType': 'specialUse',
         },
+        property: [
+          {
+            $: {
+              'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+              'android:value': 'Displays user-configured focus shield overlay and alert audio',
+            },
+          },
+        ],
+      });
+    }
+
+    const hasMonitor = app.service.some(
+      (s) => s.$?.['android:name'] === 'app.kairo.blocker.KairoMonitorService'
+    );
+    if (!hasMonitor) {
+      app.service.push({
+        $: {
+          'android:name': 'app.kairo.blocker.KairoMonitorService',
+          'android:exported': 'false',
+          'android:foregroundServiceType': 'specialUse',
+        },
+        property: [
+          {
+            $: {
+              'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+              'android:value': 'Monitors foreground app usage for focus schedules and app limits without Accessibility',
+            },
+          },
+        ],
       });
     }
 
