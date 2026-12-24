@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import {
   CheckCircle2,
+  Globe,
   Minus,
   Plus,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { KairoBlocker, isNativeBlockerLinked } from '@kairo/blocker';
+import { FocusBrowserModal } from '@/components/FocusBrowserModal';
 import { MindfulPauseModal } from '@/components/MindfulPauseModal';
 import {
   Card,
@@ -48,6 +50,7 @@ export default function BlockerScreen() {
   const [newAppName, setNewAppName] = useState('');
   const [newAppPkg, setNewAppPkg] = useState('');
   const [pausePreviewOpen, setPausePreviewOpen] = useState(false);
+  const [focusBrowserOpen, setFocusBrowserOpen] = useState(false);
   const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
@@ -537,6 +540,13 @@ export default function BlockerScreen() {
           onValueChange={() => toggleShortForm('xFeed')}
           borderTop
         />
+        <Hairline />
+        <PrimaryButton
+          label="Open Focus browser (iOS & UPI-safe)"
+          variant="secondary"
+          icon={<Globe size={16} color={theme.colors.accent} />}
+          onPress={() => setFocusBrowserOpen(true)}
+        />
       </Card>
 
       {/* YouTube Study Mode */}
@@ -877,6 +887,11 @@ export default function BlockerScreen() {
         visible={pausePreviewOpen}
         appName="Instagram"
         onClose={() => setPausePreviewOpen(false)}
+      />
+
+      <FocusBrowserModal
+        visible={focusBrowserOpen}
+        onClose={() => setFocusBrowserOpen(false)}
       />
     </ScreenContainer>
   );

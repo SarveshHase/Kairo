@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kairo Shield</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        width: 260px;
+        background: #0b101a;
+        color: #eef2f7;
+        font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+      p {
+        margin: 0 0 12px;
+        font-size: 13px;
+        color: #9ba7bc;
+        line-height: 1.4;
+      }
+      .list {
+        border: 1px solid #243046;
+        border-radius: 12px;
+        background: #121926;
+        overflow: hidden;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 12px;
+        font-size: 13px;
+        border-top: 1px solid #243046;
+      }
+      .row:first-child {
+        border-top: none;
+      }
+      .on {
+        color: #18c4a8;
+        font-weight: 600;
+      }
+      .off {
+        color: #6e7b91;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Kairo Shield</h1>
+    <p>Synced with your Kairo app rules for Safari on iOS.</p>
+    <div id="status" class="list"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

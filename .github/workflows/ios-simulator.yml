@@ -1,0 +1,77 @@
+name: Build iOS Simulator App
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios-simulator:
+    name: Build Kairo iOS Simulator (.app)
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run typecheck & tests
+        run: |
+          bun run typecheck
+          bun test
+
+      - name: Run Expo Prebuild (iOS)
+        run: bunx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Build iOS Simulator bundle (no Apple Developer account required)
+        working-directory: ios
+        run: |
+          WORKSPACE=$(find . -maxdepth 1 -name '*.xcworkspace' | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Kairo-iOS-Simulator.zip (for Appetize.io or Xcode Simulator)
+        run: |
+          APP_PATH=$(find ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found"
+            exit 1
+          fi
+          APP_DIR=$(dirname "$APP_PATH")
+          APP_NAME=$(basename "$APP_PATH")
+          (cd "$APP_DIR" && zip -r "$GITHUB_WORKSPACE/Kairo-iOS-Simulator.zip" "$APP_NAME")
+          ls -lh Kairo-iOS-Simulator.zip
+
+      - name: Upload iOS Simulator artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kairo-iOS-Simulator
+          path: Kairo-iOS-Simulator.zip
+          retention-days: 30
