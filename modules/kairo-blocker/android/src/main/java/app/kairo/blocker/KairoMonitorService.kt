@@ -326,6 +326,9 @@ class KairoMonitorService : Service() {
       putExtra("blockSoundEnabled", rules.blockSoundEnabled)
       putExtra("blockSoundId", rules.blockSoundId)
       putExtra("blockSoundLoop", rules.blockSoundLoop)
+      if (!rules.blockSoundCustomUri.isNullOrBlank()) {
+        putExtra("blockSoundCustomUri", rules.blockSoundCustomUri)
+      }
     }
     try {
       startService(intent)

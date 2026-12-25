@@ -14,20 +14,20 @@ class KairoShieldConfigurationExtension: ShieldConfigurationDataSource {
   override func configuration(shielding application: Application) -> ShieldConfiguration {
     ShieldConfiguration(
       backgroundBlurStyle: .systemUltraThinMaterialDark,
-      backgroundColor: UIColor(red: 0.043, green: 0.063, blue: 0.102, alpha: 0.96),
+      backgroundColor: UIColor(red: 0.071, green: 0.071, blue: 0.059, alpha: 0.96),
       title: ShieldConfiguration.Label(
         text: "Paused by Kairo",
-        color: UIColor(red: 0.933, green: 0.949, blue: 0.969, alpha: 1.0)
+        color: UIColor(red: 0.961, green: 0.953, blue: 0.933, alpha: 1.0)
       ),
       subtitle: ShieldConfiguration.Label(
         text: "Take a slow breath. Stay aligned with your focus session.",
-        color: UIColor(red: 0.608, green: 0.655, blue: 0.737, alpha: 1.0)
+        color: UIColor(red: 0.667, green: 0.651, blue: 0.612, alpha: 1.0)
       ),
       primaryButtonLabel: ShieldConfiguration.Label(
         text: "Return to focus",
-        color: UIColor(red: 0.016, green: 0.102, blue: 0.086, alpha: 1.0)
+        color: UIColor(red: 0.078, green: 0.035, blue: 0.024, alpha: 1.0)
       ),
-      primaryButtonBackgroundColor: UIColor(red: 0.094, green: 0.769, blue: 0.659, alpha: 1.0)
+      primaryButtonBackgroundColor: UIColor(red: 0.941, green: 0.353, blue: 0.212, alpha: 1.0)
     )
   }
 }

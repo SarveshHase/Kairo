@@ -23,8 +23,8 @@ import {
   Wind,
   X,
 } from 'lucide-react-native';
+import { router } from 'expo-router';
 import { KairoBlocker, isNativeBlockerLinked } from '@kairo/blocker';
-import { FocusBrowserModal } from '@/components/FocusBrowserModal';
 import { MindfulPauseModal } from '@/components/MindfulPauseModal';
 import {
   Card,
@@ -50,7 +50,6 @@ export default function BlockerScreen() {
   const [newAppName, setNewAppName] = useState('');
   const [newAppPkg, setNewAppPkg] = useState('');
   const [pausePreviewOpen, setPausePreviewOpen] = useState(false);
-  const [focusBrowserOpen, setFocusBrowserOpen] = useState(false);
   const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
@@ -521,10 +520,10 @@ export default function BlockerScreen() {
         />
         <Hairline />
         <PrimaryButton
-          label="Open Focus browser (iOS & UPI-safe)"
+          label="Open Focus browser"
           variant="secondary"
           icon={<Globe size={16} color={theme.colors.accent} />}
-          onPress={() => setFocusBrowserOpen(true)}
+          onPress={() => router.push('/browser')}
         />
       </Card>
 
@@ -532,7 +531,7 @@ export default function BlockerScreen() {
       <Card style={styles.card}>
         <SectionHeader
           title="YouTube Study Mode"
-          subtitle="Allow only whitelisted educational channels on YouTube"
+          subtitle="Native YouTube app blocking works on Android — use Focus browser for Study Mode on iOS"
         />
         <SettingSwitchRow
           title="Enable study mode"
@@ -866,11 +865,6 @@ export default function BlockerScreen() {
         visible={pausePreviewOpen}
         appName="Instagram"
         onClose={() => setPausePreviewOpen(false)}
-      />
-
-      <FocusBrowserModal
-        visible={focusBrowserOpen}
-        onClose={() => setFocusBrowserOpen(false)}
       />
     </ScreenContainer>
   );

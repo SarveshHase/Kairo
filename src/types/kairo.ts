@@ -1,4 +1,4 @@
-export type ThemeId = 'obsidian' | 'midnight' | 'matcha' | 'dawn' | 'amber';
+export type ThemeId = 'ember' | 'obsidian' | 'midnight' | 'matcha' | 'dawn' | 'amber';
 
 export type AppCategory = 'social' | 'video' | 'games' | 'messaging' | 'shopping' | 'other';
 
@@ -91,12 +91,30 @@ export type SoundTrackId =
   | 'forest'
   | 'binauralAlpha';
 
-export type BlockSoundId = SoundTrackId | 'none';
+export type BlockSoundId = SoundTrackId | 'custom' | 'none';
 
 export interface BlockSoundConfig {
   enabled: boolean;
   soundId: BlockSoundId;
   loop: boolean;
+  customUri?: string | null;
+  customLabel?: string | null;
+}
+
+export interface NativeOverlayTheme {
+  bg: string;
+  surface: string;
+  surfaceElevated: string;
+  border: string;
+  text: string;
+  textSecondary: string;
+  textMuted: string;
+  accent: string;
+  accentText: string;
+  secondaryAccent: string;
+  success: string;
+  danger: string;
+  isDark: boolean;
 }
 
 export type NudgeTone = 'gentle' | 'playful' | 'roast';
@@ -179,4 +197,5 @@ export interface NativeBlockerPayload {
   focusSessionUntilMs: number | null;
   focusBlockedPackages: string[];
   blockSound: BlockSoundConfig;
+  themeColors?: NativeOverlayTheme;
 }

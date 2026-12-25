@@ -5,6 +5,7 @@ import type {
   FocusSessionRecord,
   MindfulPauseConfig,
   NativeBlockerPayload,
+  NativeOverlayTheme,
   ScheduleRule,
   ShortFormRules,
   SleepModeConfig,
@@ -143,6 +144,7 @@ export function buildNativeBlockerPayload(params: {
   isFocusSessionRunning: boolean;
   focusSessionUntilMs?: number | null;
   blockSound?: BlockSoundConfig;
+  themeColors?: NativeOverlayTheme;
   now?: Date;
 }): NativeBlockerPayload {
   const now = params.now ?? new Date();
@@ -236,6 +238,7 @@ export function buildNativeBlockerPayload(params: {
       soundId: 'diwaliRoast',
       loop: true,
     },
+    themeColors: params.themeColors,
   };
 }
 

@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { KairoBlocker, type InstalledAppInfo } from '@kairo/blocker';
-import { buildNativeBlockerPayload, toDateKey } from '@/services/rulesEngine';
+import {
+  buildNativeBlockerPayload,
+  isSleepModeCurrentlyActive,
+  toDateKey,
+} from '@/services/rulesEngine';
+import { KAIRO_THEMES } from '@/theme/themes';
 import { kairoStorage } from '@/services/storage';
 import type {
   ActiveTimerState,
@@ -301,7 +306,7 @@ interface KairoStore extends PersistedSlice {
 }
 
 const initialPersistedState = (): PersistedSlice => ({
-  themeId: 'obsidian',
+  themeId: 'ember',
   dailyFocusGoalMinutes: 120,
   apps: DEFAULT_APPS,
   shortForm: {
@@ -546,6 +551,11 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       !s.activeTimer.isBreakPhase
         ? s.activeTimer.endTimestampMs
         : null;
+    const effectiveTheme =
+      s.sleepMode.autoAmberTheme && isSleepModeCurrentlyActive(s.sleepMode)
+        ? KAIRO_THEMES.amber
+        : (KAIRO_THEMES[s.themeId] ?? KAIRO_THEMES.ember);
+
     const payload = buildNativeBlockerPayload({
       apps: s.apps,
       schedules: s.schedules,
@@ -557,6 +567,21 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
       isFocusSessionRunning: s.isFocusSessionRunning,
       focusSessionUntilMs: activeEndMs,
       blockSound: s.blockSound,
+      themeColors: {
+        bg: effectiveTheme.colors.bg,
+        surface: effectiveTheme.colors.surface,
+        surfaceElevated: effectiveTheme.colors.surfaceElevated,
+        border: effectiveTheme.colors.border,
+        text: effectiveTheme.colors.text,
+        textSecondary: effectiveTheme.colors.textSecondary,
+        textMuted: effectiveTheme.colors.textMuted,
+        accent: effectiveTheme.colors.accent,
+        accentText: effectiveTheme.colors.accentText,
+        secondaryAccent: effectiveTheme.colors.secondaryAccent,
+        success: effectiveTheme.colors.success,
+        danger: effectiveTheme.colors.danger,
+        isDark: effectiveTheme.isDark,
+      },
     });
     await KairoBlocker.syncBlockingRules(payload);
   },

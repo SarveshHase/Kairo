@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
+  BackHandler,
   Pressable,
   StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   WebView,
@@ -23,7 +24,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react-native';
-import { Chip } from '@/components/ui';
+import { Chip, PrimaryButton } from '@/components/ui';
 import { hapticSelection } from '@/services/haptics';
 import {
   FOCUS_BROWSER_SITES,
@@ -35,34 +36,24 @@ import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
 import { RADIUS, SPACE } from '@/theme/themes';
 
-function FocusBrowserContent({
-  initialSite,
-  isFullscreen,
-  onToggleFullscreen,
-  onClose,
-}: {
-  initialSite: FocusBrowserSiteId;
-  isFullscreen: boolean;
-  onToggleFullscreen: (next: boolean) => void;
-  onClose: () => void;
-}) {
+export default function FocusBrowserScreen() {
   const theme = useKairoTheme();
   const shortForm = useKairoStore((s) => s.shortForm);
   const youtubeStudyMode = useKairoStore((s) => s.youtubeStudyMode);
   const incrementShortsBlocked = useKairoStore((s) => s.incrementShortsBlocked);
 
   const webViewRef = useRef<WebView<object> | null>(null);
-  const [activeSite, setActiveSite] = useState<FocusBrowserSiteId>(initialSite);
+  const [activeSite, setActiveSite] = useState<FocusBrowserSiteId>('youtube');
   const [loading, setLoading] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState(0);
 
-  const currentSiteObj =
-    FOCUS_BROWSER_SITES.find((s) => s.id === activeSite) ?? FOCUS_BROWSER_SITES[0];
-
+  const initialSiteObj = FOCUS_BROWSER_SITES[0];
   const [currentUri, setCurrentUri] = useState(() =>
-    currentSiteObj.getStartUrl(shortForm, youtubeStudyMode)
+    initialSiteObj.getStartUrl(shortForm, youtubeStudyMode)
   );
 
   const injectedScript = useMemo(
@@ -70,7 +61,6 @@ function FocusBrowserContent({
     [shortForm, youtubeStudyMode]
   );
 
-  // Live-update injected script if user toggles filters while mounted
   useEffect(() => {
     webViewRef.current?.injectJavaScript(injectedScript);
   }, [injectedScript]);
@@ -80,6 +70,21 @@ function FocusBrowserContent({
     const t = setTimeout(() => setBlockedNotice(null), 3200);
     return () => clearTimeout(t);
   }, [blockedNotice]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isFullscreen) {
+        setIsFullscreen(false);
+        return true;
+      }
+      if (canGoBack) {
+        webViewRef.current?.goBack();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [isFullscreen, canGoBack]);
 
   const navigateToSafeUrl = (targetUrl: string) => {
     if (targetUrl === currentUri) {
@@ -98,6 +103,7 @@ function FocusBrowserContent({
     setCurrentUri(site.getStartUrl(shortForm, youtubeStudyMode));
     setSessionId((n) => n + 1);
     setLoading(true);
+    setLoadError(null);
     setBlockedNotice(null);
   };
 
@@ -125,6 +131,8 @@ function FocusBrowserContent({
     <SafeAreaView
       edges={isFullscreen ? [] : ['top', 'bottom']}
       style={[styles.root, { backgroundColor: theme.colors.bg }]}>
+      <StatusBar hidden={isFullscreen} />
+
       {!isFullscreen ? (
         <>
           <View style={[styles.topBar, { borderBottomColor: theme.colors.border }]}>
@@ -161,6 +169,7 @@ function FocusBrowserContent({
               accessibilityLabel="Reload page"
               onPress={() => {
                 hapticSelection();
+                setLoadError(null);
                 webViewRef.current?.reload();
               }}
               style={[
@@ -175,7 +184,7 @@ function FocusBrowserContent({
               accessibilityLabel="Enter full screen"
               onPress={() => {
                 hapticSelection();
-                onToggleFullscreen(true);
+                setIsFullscreen(true);
               }}
               style={[
                 styles.iconBtn,
@@ -187,7 +196,10 @@ function FocusBrowserContent({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close Focus browser"
-              onPress={onClose}
+              onPress={() => {
+                hapticSelection();
+                router.back();
+              }}
               style={[
                 styles.iconBtn,
                 { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
@@ -221,50 +233,77 @@ function FocusBrowserContent({
       ) : null}
 
       <View style={styles.webWrap}>
-        <WebView<object>
-          key={`${activeSite}-${sessionId}`}
-          ref={webViewRef}
-          source={{ uri: currentUri }}
-          injectedJavaScriptBeforeContentLoaded={injectedScript}
-          injectedJavaScript={injectedScript}
-          onMessage={handleMessage}
-          onLoadStart={() => setLoading(true)}
-          onLoadEnd={() => {
-            setLoading(false);
-            webViewRef.current?.injectJavaScript(injectedScript);
-          }}
-          onNavigationStateChange={(navState: WebViewNavigation) => {
-            setCanGoBack(navState.canGoBack);
-            const check = evaluateWebShieldUrl(navState.url, shortForm, youtubeStudyMode);
-            if (check.blocked && check.redirectUrl) {
-              incrementShortsBlocked(1);
-              setBlockedNotice(`Shielded: ${check.reason ?? 'Distraction'}`);
-              navigateToSafeUrl(check.redirectUrl);
-            }
-          }}
-          onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
-            if (req.isTopFrame === false) return true;
-            const check = evaluateWebShieldUrl(req.url, shortForm, youtubeStudyMode);
-            if (check.blocked) {
-              incrementShortsBlocked(1);
-              setBlockedNotice(`Shielded: ${check.reason ?? 'Distraction'}`);
-              if (check.redirectUrl) {
+        {loadError ? (
+          <View style={[styles.errorState, { backgroundColor: theme.colors.bg }]}>
+            <Text style={[styles.errorTitle, { color: theme.colors.text }]}>
+              Could not load page
+            </Text>
+            <Text style={[styles.errorSub, { color: theme.colors.textSecondary }]}>
+              {loadError}
+            </Text>
+            <PrimaryButton
+              label="Try again"
+              onPress={() => {
+                setLoadError(null);
+                setSessionId((n) => n + 1);
+              }}
+            />
+          </View>
+        ) : (
+          <WebView<object>
+            key={`${activeSite}-${sessionId}`}
+            ref={webViewRef}
+            source={{ uri: currentUri }}
+            injectedJavaScriptBeforeContentLoaded={injectedScript}
+            injectedJavaScript={injectedScript}
+            onMessage={handleMessage}
+            onLoadStart={() => setLoading(true)}
+            onLoadEnd={() => {
+              setLoading(false);
+              webViewRef.current?.injectJavaScript(injectedScript);
+            }}
+            onError={(syntheticEvent: { nativeEvent?: { description?: string } }) => {
+              setLoading(false);
+              setLoadError(
+                syntheticEvent.nativeEvent?.description || 'Check your internet connection.'
+              );
+            }}
+            onNavigationStateChange={(navState: WebViewNavigation) => {
+              setCanGoBack(navState.canGoBack);
+              const check = evaluateWebShieldUrl(navState.url, shortForm, youtubeStudyMode);
+              if (check.blocked && check.redirectUrl) {
+                incrementShortsBlocked(1);
+                setBlockedNotice(`Shielded: ${check.reason ?? 'Distraction'}`);
                 navigateToSafeUrl(check.redirectUrl);
               }
-              return false;
-            }
-            return true;
-          }}
-          allowsFullscreenVideo
-          allowsInlineMediaPlayback
-          mediaPlaybackRequiresUserAction={false}
-          javaScriptEnabled
-          domStorageEnabled
-          sharedCookiesEnabled
-          style={{ flex: 1, backgroundColor: theme.colors.bg }}
-        />
+            }}
+            onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
+              if (req.isTopFrame === false) return true;
+              const check = evaluateWebShieldUrl(req.url, shortForm, youtubeStudyMode);
+              if (check.blocked) {
+                incrementShortsBlocked(1);
+                setBlockedNotice(`Shielded: ${check.reason ?? 'Distraction'}`);
+                if (check.redirectUrl) {
+                  navigateToSafeUrl(check.redirectUrl);
+                }
+                return false;
+              }
+              return true;
+            }}
+            setSupportMultipleWindows={false}
+            mixedContentMode="compatibility"
+            allowsFullscreenVideo
+            allowsInlineMediaPlayback
+            mediaPlaybackRequiresUserAction={false}
+            javaScriptEnabled
+            domStorageEnabled
+            sharedCookiesEnabled
+            thirdPartyCookiesEnabled
+            style={styles.webView}
+          />
+        )}
 
-        {loading ? (
+        {loading && !loadError ? (
           <View style={styles.loaderBadge}>
             <ActivityIndicator size="small" color={theme.colors.accent} />
           </View>
@@ -276,63 +315,21 @@ function FocusBrowserContent({
             accessibilityLabel="Exit full screen"
             onPress={() => {
               hapticSelection();
-              onToggleFullscreen(false);
+              setIsFullscreen(false);
             }}
             style={[
               styles.exitFsPill,
               {
-                backgroundColor: 'rgba(11, 16, 26, 0.86)',
+                backgroundColor: 'rgba(18, 18, 15, 0.88)',
                 borderColor: theme.colors.border,
               },
             ]}>
-            <Minimize2 size={15} color="#EEF2F7" />
+            <Minimize2 size={15} color="#F5F3EE" />
             <Text style={styles.exitFsText}>Exit</Text>
           </Pressable>
         ) : null}
       </View>
     </SafeAreaView>
-  );
-}
-
-export function FocusBrowserModal({
-  visible,
-  initialSite = 'youtube',
-  onClose,
-}: {
-  visible: boolean;
-  initialSite?: FocusBrowserSiteId;
-  onClose: () => void;
-}) {
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  const handleClose = () => {
-    setIsFullscreen(false);
-    onClose();
-  };
-
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      statusBarTranslucent={isFullscreen}
-      onRequestClose={() => {
-        if (isFullscreen) {
-          setIsFullscreen(false);
-        } else {
-          handleClose();
-        }
-      }}>
-      <StatusBar hidden={visible && isFullscreen} />
-      {visible ? (
-        <FocusBrowserContent
-          initialSite={initialSite}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={setIsFullscreen}
-          onClose={handleClose}
-        />
-      ) : null}
-    </Modal>
   );
 }
 
@@ -399,6 +396,9 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
   },
+  webView: {
+    flex: 1,
+  },
   loaderBadge: {
     position: 'absolute',
     top: SPACE.md,
@@ -417,8 +417,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   exitFsText: {
-    color: '#EEF2F7',
+    color: '#F5F3EE',
     fontSize: 13,
     fontWeight: '700',
+  },
+  errorState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACE.xl,
+    gap: SPACE.md,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  errorSub: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });

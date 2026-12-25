@@ -28,7 +28,7 @@ const SOUND_SOURCES: Record<SoundTrackId, AudioSource> = {
 class AmbientAudioEngine {
   private players = new Map<SoundTrackId, AudioPlayer>();
   private previewPlayer: AudioPlayer | null = null;
-  private previewId: SoundTrackId | null = null;
+  private previewId: SoundTrackId | 'custom' | null = null;
   private usingNativePreview = false;
   private audioModeReady = false;
   private isPlaying = false;
@@ -133,6 +133,40 @@ class AmbientAudioEngine {
     }
   }
 
+  async toggleCustomPreview(uri: string, loop: boolean = true): Promise<'custom' | null> {
+    if (this.previewId === 'custom') {
+      this.stopPreview();
+      return null;
+    }
+    this.stopPreview();
+    if (!uri) return null;
+
+    if (Platform.OS === 'android') {
+      const ok = await KairoBlocker.playCustomSoundPreview(uri, loop);
+      if (ok) {
+        this.usingNativePreview = true;
+        this.previewId = 'custom';
+        return 'custom';
+      }
+    }
+
+    await this.ensureAudioMode();
+    try {
+      const player = createAudioPlayer({ uri }, { keepAudioSessionActive: true });
+      player.loop = loop;
+      player.volume = 1.0;
+      player.play();
+      this.usingNativePreview = false;
+      this.previewPlayer = player;
+      this.previewId = 'custom';
+      return 'custom';
+    } catch {
+      this.previewPlayer = null;
+      this.previewId = null;
+      return null;
+    }
+  }
+
   stopPreview(): void {
     if (this.usingNativePreview) {
       KairoBlocker.stopSoundPreview().catch(() => {});
@@ -150,7 +184,7 @@ class AmbientAudioEngine {
     this.previewId = null;
   }
 
-  getActivePreviewId(): SoundTrackId | null {
+  getActivePreviewId(): SoundTrackId | 'custom' | null {
     return this.previewId;
   }
 

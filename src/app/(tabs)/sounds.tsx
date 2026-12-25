@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
 import {
   Check,
   Minus,
   Play,
   Plus,
   Square,
+  Trash2,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react-native';
@@ -31,7 +35,7 @@ export default function SoundsScreen() {
   const setSoundVolume = useKairoStore((s) => s.setSoundVolume);
   const updateBlockSound = useKairoStore((s) => s.updateBlockSound);
 
-  const [previewingId, setPreviewingId] = useState<SoundTrackId | null>(null);
+  const [previewingId, setPreviewingId] = useState<SoundTrackId | 'custom' | null>(null);
   const [mixPlaying, setMixPlaying] = useState(false);
 
   useEffect(() => {
@@ -50,6 +54,76 @@ export default function SoundsScreen() {
     if (mixPlaying) setMixPlaying(false);
     const active = await ambientAudio.togglePreview(id, blockSound.loop);
     setPreviewingId(active);
+  };
+
+  const handlePreviewCustom = async () => {
+    if (!blockSound.customUri) return;
+    hapticSelection();
+    if (mixPlaying) setMixPlaying(false);
+    const active = await ambientAudio.toggleCustomPreview(blockSound.customUri, blockSound.loop);
+    setPreviewingId(active);
+  };
+
+  const handlePickCustomAudio = async () => {
+    hapticSelection();
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'audio/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+
+      const asset = result.assets[0];
+      const cleanName = (asset.name || 'Custom audio').replace(/\.[^.]+$/, '');
+      const extMatch = (asset.name || '').match(/\.([a-zA-Z0-9]{2,5})$/);
+      const ext = extMatch ? extMatch[1].toLowerCase() : 'mp3';
+
+      let storedUri = asset.uri;
+      if (Platform.OS !== 'web') {
+        try {
+          const destFile = new File(Paths.document, `kairo_custom_block_audio.${ext}`);
+          if (destFile.exists) {
+            destFile.delete();
+          }
+          const srcFile = new File(asset.uri);
+          await srcFile.copy(destFile);
+          storedUri = destFile.uri;
+        } catch {
+          // Keep DocumentPicker cached URI if copy fails
+          storedUri = asset.uri;
+        }
+      }
+
+      if (previewingId === 'custom') {
+        ambientAudio.stopPreview();
+        setPreviewingId(null);
+      }
+
+      updateBlockSound({
+        enabled: true,
+        soundId: 'custom',
+        customUri: storedUri,
+        customLabel: cleanName,
+      });
+    } catch {
+      if (Platform.OS !== 'web') {
+        Alert.alert('Kairo', 'Could not import that audio file. Try an MP3, WAV, or M4A file.');
+      }
+    }
+  };
+
+  const handleRemoveCustomAudio = () => {
+    hapticSelection();
+    if (previewingId === 'custom') {
+      ambientAudio.stopPreview();
+      setPreviewingId(null);
+    }
+    updateBlockSound({
+      soundId: blockSound.soundId === 'custom' ? 'diwaliRoast' : blockSound.soundId,
+      customUri: null,
+      customLabel: null,
+    });
   };
 
   const handleToggleMix = () => {
@@ -75,6 +149,10 @@ export default function SoundsScreen() {
     },
   ];
 
+  const hasCustomAudio = Boolean(blockSound.customUri);
+  const customSelected = blockSound.soundId === 'custom' && hasCustomAudio;
+  const isCustomPreviewing = previewingId === 'custom';
+
   return (
     <ScreenContainer>
       <View>
@@ -89,7 +167,7 @@ export default function SoundsScreen() {
         <View style={styles.cardHeadPad}>
           <SectionHeader
             title="Blocked app alert"
-            subtitle="Plays automatically when a blocked app opens"
+            subtitle="Plays automatically when the focus block screen appears"
           />
           <SettingSwitchRow
             title="Play audio on block screen"
@@ -105,7 +183,79 @@ export default function SoundsScreen() {
             onValueChange={(loop) => updateBlockSound({ loop })}
             borderTop
           />
+          <PrimaryButton
+            label={hasCustomAudio ? 'Change custom audio' : 'Add custom audio (MP3 / WAV / M4A)'}
+            variant="secondary"
+            icon={<Upload size={16} color={theme.colors.accent} />}
+            onPress={handlePickCustomAudio}
+          />
         </View>
+
+        {hasCustomAudio ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              hapticSelection();
+              updateBlockSound({ soundId: 'custom', enabled: true });
+            }}
+            style={({ pressed }) => [
+              styles.soundRow,
+              {
+                borderTopColor: theme.colors.border,
+                backgroundColor: customSelected
+                  ? theme.colors.accentSoft
+                  : pressed
+                    ? theme.colors.surfaceElevated
+                    : 'transparent',
+              },
+            ]}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.trackName,
+                  { color: customSelected ? theme.colors.accent : theme.colors.text },
+                ]}>
+                {blockSound.customLabel || 'Custom audio'}
+              </Text>
+              <Text style={[styles.trackSub, { color: theme.colors.textSecondary }]}>
+                Your imported audio file
+              </Text>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isCustomPreviewing ? 'Stop custom audio' : 'Preview custom audio'}
+              onPress={handlePreviewCustom}
+              style={[
+                styles.playBtn,
+                {
+                  backgroundColor: isCustomPreviewing
+                    ? theme.colors.dangerSoft
+                    : theme.colors.surfaceElevated,
+                  borderColor: isCustomPreviewing ? theme.colors.danger : theme.colors.border,
+                },
+              ]}>
+              {isCustomPreviewing ? (
+                <Square size={14} color={theme.colors.danger} />
+              ) : (
+                <Play size={14} color={theme.colors.text} />
+              )}
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Remove custom audio"
+              onPress={handleRemoveCustomAudio}
+              style={styles.removeBtn}>
+              <Trash2 size={15} color={theme.colors.textMuted} />
+            </Pressable>
+
+            <View style={styles.checkSlot}>
+              {customSelected ? <Check size={18} color={theme.colors.accent} /> : null}
+            </View>
+          </Pressable>
+        ) : null}
 
         {blockOptions.map((opt) => {
           const selected = blockSound.soundId === opt.id;
@@ -207,12 +357,43 @@ export default function SoundsScreen() {
             <View
               key={track.id}
               style={[styles.mixerRow, { borderTopColor: theme.colors.border }]}>
-              <SettingSwitchRow
-                title={track.label}
-                subtitle={track.subtitle}
-                value={track.enabled}
-                onValueChange={() => toggleSoundTrack(track.id)}
-              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  hapticSelection();
+                  toggleSoundTrack(track.id);
+                }}
+                style={styles.mixerHead}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.trackName, { color: theme.colors.text }]}>
+                    {track.label}
+                  </Text>
+                  <Text style={[styles.trackSub, { color: theme.colors.textSecondary }]}>
+                    {track.subtitle}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.toggleBadge,
+                    {
+                      backgroundColor: track.enabled
+                        ? theme.colors.accentSoft
+                        : theme.colors.surfaceElevated,
+                      borderColor: track.enabled ? theme.colors.accent : theme.colors.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.toggleText,
+                      {
+                        color: track.enabled ? theme.colors.accent : theme.colors.textSecondary,
+                      },
+                    ]}>
+                    {track.enabled ? 'On' : 'Off'}
+                  </Text>
+                </View>
+              </Pressable>
+
               {track.enabled ? (
                 <View style={styles.volRow}>
                   <Pressable
@@ -224,7 +405,10 @@ export default function SoundsScreen() {
                     }}
                     style={[
                       styles.stepBtn,
-                      { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                      {
+                        backgroundColor: theme.colors.surfaceElevated,
+                        borderColor: theme.colors.border,
+                      },
                     ]}>
                     <Minus size={14} color={theme.colors.text} />
                   </Pressable>
@@ -246,7 +430,10 @@ export default function SoundsScreen() {
                     }}
                     style={[
                       styles.stepBtn,
-                      { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                      {
+                        backgroundColor: theme.colors.surfaceElevated,
+                        borderColor: theme.colors.border,
+                      },
                     ]}>
                     <Plus size={14} color={theme.colors.text} />
                   </Pressable>
@@ -285,7 +472,7 @@ const styles = StyleSheet.create({
   soundRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACE.md,
+    gap: SPACE.sm,
     minHeight: 62,
     paddingHorizontal: SPACE.lg,
     paddingVertical: SPACE.md,
@@ -317,15 +504,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  removeBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   checkSlot: {
     width: 22,
     alignItems: 'center',
   },
   mixerRow: {
+    borderTopWidth: 1,
     paddingHorizontal: SPACE.lg,
     paddingVertical: SPACE.md,
-    borderTopWidth: 1,
-    gap: SPACE.sm,
+    gap: SPACE.md,
+  },
+  mixerHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+  },
+  toggleBadge: {
+    minHeight: 36,
+    minWidth: 54,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   volRow: {
     flexDirection: 'row',
@@ -351,10 +562,10 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   pctText: {
-    width: 42,
-    textAlign: 'right',
     fontSize: 13,
     fontWeight: '600',
+    minWidth: 40,
+    textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
 });

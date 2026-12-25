@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.CountDownTimer
 import android.os.IBinder
@@ -65,12 +66,14 @@ class KairoOverlayService : Service() {
     val soundId = intent?.getStringExtra("blockSoundId") ?: rules.blockSoundId
     val soundLoop =
       intent?.getBooleanExtra("blockSoundLoop", rules.blockSoundLoop) ?: rules.blockSoundLoop
+    val customSoundUri =
+      intent?.getStringExtra("blockSoundCustomUri") ?: rules.blockSoundCustomUri
 
     // CRITICAL: If the same block overlay is ALREADY displayed, do NOT tear it down or restart audio.
     // Keep the overlay and looping MediaPlayer playing continuously until the user dismisses it.
     if (overlayView != null && currentIsHardBlock == isHardBlock && currentTargetPkg == targetPkg) {
       if (isHardBlock && soundEnabled && soundId != "none" && mediaPlayer == null) {
-        startBlockAlertAudio(soundId, soundLoop)
+        startBlockAlertAudio(soundId, soundLoop, customSoundUri)
       }
       return START_NOT_STICKY
     }
@@ -78,9 +81,9 @@ class KairoOverlayService : Service() {
     removeOverlay()
     currentTargetPkg = targetPkg
     currentIsHardBlock = isHardBlock
-    showOverlay(targetPkg, isHardBlock, pauseSeconds, message)
+    showOverlay(targetPkg, isHardBlock, pauseSeconds, message, rules)
     if (isHardBlock && soundEnabled && soundId != "none") {
-      startBlockAlertAudio(soundId, soundLoop)
+      startBlockAlertAudio(soundId, soundLoop, customSoundUri)
     }
     return START_NOT_STICKY
   }
@@ -98,21 +101,40 @@ class KairoOverlayService : Service() {
     }
   }
 
-  private fun startBlockAlertAudio(soundId: String, loop: Boolean) {
+  private fun startBlockAlertAudio(soundId: String, loop: Boolean, customUri: String?) {
     stopBlockAlertAudio()
-    val rawName = mapSoundIdToRawName(soundId) ?: return
-    val resId = resources.getIdentifier(rawName, "raw", packageName)
-    if (resId == 0) return
 
     try {
-      // MediaPlayer.create handles raw resources cleanly across all Android OEMs & APK compression modes
-      val player = MediaPlayer.create(this, resId) ?: return
-      player.setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_MEDIA)
-          .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-          .build()
-      )
+      val player = if (soundId == "custom" && !customUri.isNullOrBlank()) {
+        MediaPlayer().apply {
+          setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+              .build()
+          )
+          if (customUri.startsWith("content://")) {
+            setDataSource(this@KairoOverlayService, Uri.parse(customUri))
+          } else {
+            val cleanPath = customUri.removePrefix("file://")
+            setDataSource(cleanPath)
+          }
+          prepare()
+        }
+      } else {
+        val rawName = mapSoundIdToRawName(soundId) ?: return
+        val resId = resources.getIdentifier(rawName, "raw", packageName)
+        if (resId == 0) return
+        MediaPlayer.create(this, resId)?.apply {
+          setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+              .build()
+          )
+        } ?: return
+      }
+
       player.setVolume(1.0f, 1.0f)
       player.isLooping = loop
       // Fallback completion listener guarantees short 1-2s WAV/MP3 clips loop reliably on MIUI/OnePlus/Samsung
@@ -165,18 +187,31 @@ class KairoOverlayService : Service() {
 
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-  private fun makeRoundedDrawable(
-    fillHex: String,
-    strokeHex: String? = null,
+  private fun parseColorSafe(hex: String, fallback: String): Int {
+    return try {
+      Color.parseColor(hex)
+    } catch (_: Exception) {
+      Color.parseColor(fallback)
+    }
+  }
+
+  private fun withAlpha(color: Int, alphaFraction: Float): Int {
+    val a = (alphaFraction.coerceIn(0f, 1f) * 255).toInt()
+    return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+  }
+
+  private fun makeRoundedColorDrawable(
+    fillColor: Int,
+    strokeColor: Int? = null,
     radiusDp: Float = 12f
   ): GradientDrawable {
     val density = resources.displayMetrics.density
     return GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
       cornerRadius = radiusDp * density
-      setColor(Color.parseColor(fillHex))
-      if (strokeHex != null) {
-        setStroke((1.0f * density).toInt().coerceAtLeast(1), Color.parseColor(strokeHex))
+      setColor(fillColor)
+      if (strokeColor != null) {
+        setStroke((1.0f * density).toInt().coerceAtLeast(1), strokeColor)
       }
     }
   }
@@ -185,7 +220,8 @@ class KairoOverlayService : Service() {
     targetPkg: String,
     isHardBlock: Boolean,
     pauseSeconds: Int,
-    message: String
+    message: String,
+    rules: KairoNativeRules
   ) {
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     val appLabel = resolveAppLabel(targetPkg)
@@ -200,30 +236,37 @@ class KairoOverlayService : Service() {
         message.contains("Study Mode", ignoreCase = true)
     val isStrictBlock = isHardBlock && message.contains("Strict Mode", ignoreCase = true)
 
-    // Kairo Deep semantic accents (zero violet/lavender)
-    val accentHex = when {
-      isStrictBlock -> "#F26464"
-      isYoutubeStudyBlock -> "#24D18F"
-      isHardBlock -> "#18C4A8"
-      else -> "#22B8E6"
-    }
-    val primaryBtnTextHex = if (isStrictBlock) "#FFFFFF" else "#041A16"
-    val badgeBg = when {
-      isStrictBlock -> "#271318"
-      isYoutubeStudyBlock -> "#0E261E"
-      isHardBlock -> "#0D2523"
-      else -> "#0D222D"
-    }
-    val badgeBorder = when {
-      isStrictBlock -> "#5C262E"
-      isYoutubeStudyBlock -> "#1F5441"
-      isHardBlock -> "#1D4F49"
-      else -> "#1C495F"
-    }
+    // Dynamically mirror the user's selected Kairo theme on the native Focus/Block screen
+    val bgColor = parseColorSafe(rules.themeBg, "#12120F")
+    val surfaceColor = parseColorSafe(rules.themeSurface, "#1C1C18")
+    val surfaceElevatedColor = parseColorSafe(rules.themeSurfaceElevated, "#262621")
+    val borderColor = parseColorSafe(rules.themeBorder, "#34342D")
+    val textColor = parseColorSafe(rules.themeText, "#F5F3EE")
+    val textSecondaryColor = parseColorSafe(rules.themeTextSecondary, "#AAA69C")
+    val textMutedColor = parseColorSafe(rules.themeTextMuted, "#7B776E")
+    val themeAccentColor = parseColorSafe(rules.themeAccent, "#F05A36")
+    val themeAccentTextColor = parseColorSafe(rules.themeAccentText, "#140906")
+    val themeSecondaryAccentColor = parseColorSafe(rules.themeSecondaryAccent, "#FF7D5C")
+    val themeSuccessColor = parseColorSafe(rules.themeSuccess, "#34C77B")
+    val themeDangerColor = parseColorSafe(rules.themeDanger, "#F25C54")
 
-    // Calm opaque Kairo Deep navy backdrop
+    val accentColor = when {
+      isStrictBlock -> themeDangerColor
+      isYoutubeStudyBlock -> themeSuccessColor
+      isHardBlock -> themeAccentColor
+      else -> themeSecondaryAccentColor
+    }
+    val primaryBtnTextColor = when {
+      isStrictBlock -> Color.WHITE
+      isYoutubeStudyBlock -> if (rules.themeIsDark) Color.parseColor("#041A12") else Color.WHITE
+      else -> themeAccentTextColor
+    }
+    val badgeBgColor = withAlpha(accentColor, if (rules.themeIsDark) 0.16f else 0.12f)
+    val badgeBorderColor = withAlpha(accentColor, 0.45f)
+
+    // Opaque themed backdrop matching the active Kairo theme
     val rootBackdrop = FrameLayout(this).apply {
-      setBackgroundColor(Color.parseColor("#FA0B101A"))
+      setBackgroundColor(withAlpha(bgColor, 0.98f))
       setPadding(dp(20), dp(40), dp(20), dp(32))
     }
 
@@ -249,8 +292,8 @@ class KairoOverlayService : Service() {
       text = badgeText
       textSize = 13f
       typeface = Typeface.DEFAULT_BOLD
-      setTextColor(Color.parseColor(accentHex))
-      background = makeRoundedDrawable(badgeBg, badgeBorder, radiusDp = 8f)
+      setTextColor(accentColor)
+      background = makeRoundedColorDrawable(badgeBgColor, badgeBorderColor, radiusDp = 8f)
       setPadding(dp(14), dp(7), dp(14), dp(7))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -266,7 +309,7 @@ class KairoOverlayService : Service() {
         bottomMargin = dp(20)
       }
     }
-    val ringView = KairoBreathingRingView(this, Color.parseColor(accentHex)).apply {
+    val ringView = KairoBreathingRingView(this, accentColor).apply {
       layoutParams = FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT,
         FrameLayout.LayoutParams.MATCH_PARENT
@@ -293,11 +336,11 @@ class KairoOverlayService : Service() {
     emblemContainer.addView(ringView)
     emblemContainer.addView(logoImg)
 
-    // 3. Kairo Deep slate card (16dp radius, 1px hairline border)
+    // 3. Themed card (16dp radius, 1px hairline border)
     val card = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       gravity = Gravity.CENTER_HORIZONTAL
-      background = makeRoundedDrawable("#121926", "#243046", radiusDp = 16f)
+      background = makeRoundedColorDrawable(surfaceColor, borderColor, radiusDp = 16f)
       setPadding(dp(22), dp(24), dp(22), dp(22))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -319,7 +362,7 @@ class KairoOverlayService : Service() {
 
     if (appIcon != null && !isStrictBlock) {
       val iconWrap = FrameLayout(this).apply {
-        background = makeRoundedDrawable("#182234", "#243046", radiusDp = 10f)
+        background = makeRoundedColorDrawable(surfaceElevatedColor, borderColor, radiusDp = 10f)
         setPadding(dp(6), dp(6), dp(6), dp(6))
         layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
           rightMargin = dp(10)
@@ -346,7 +389,7 @@ class KairoOverlayService : Service() {
       }
       textSize = 23f
       typeface = Typeface.DEFAULT_BOLD
-      setTextColor(Color.parseColor("#EEF2F7"))
+      setTextColor(textColor)
       gravity = Gravity.CENTER
     }
     appHeaderRow.addView(headline)
@@ -355,7 +398,7 @@ class KairoOverlayService : Service() {
       text = message
       textSize = 14.5f
       setLineSpacing(dp(3).toFloat(), 1.0f)
-      setTextColor(Color.parseColor("#9BA7BC"))
+      setTextColor(textSecondaryColor)
       gravity = Gravity.CENTER
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -376,9 +419,9 @@ class KairoOverlayService : Service() {
       }
       textSize = 13f
       setLineSpacing(dp(2).toFloat(), 1.0f)
-      setTextColor(Color.parseColor("#CFD8E6"))
+      setTextColor(textColor)
       gravity = Gravity.CENTER
-      background = makeRoundedDrawable("#182234", "#243046", radiusDp = 12f)
+      background = makeRoundedColorDrawable(surfaceElevatedColor, borderColor, radiusDp = 12f)
       setPadding(dp(14), dp(11), dp(14), dp(11))
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -388,14 +431,14 @@ class KairoOverlayService : Service() {
       }
     }
 
-    // Primary Action Button — solid flat accent surface (12dp radius, 48dp+ height)
+    // Primary Action Button — solid flat themed accent surface (12dp radius, 50dp height)
     val primaryBtn = Button(this).apply {
       text = if (isYoutubeStudyBlock) "Search study videos on YouTube" else "Return to focus"
       isAllCaps = false
       textSize = 15.5f
       typeface = Typeface.DEFAULT_BOLD
-      setTextColor(Color.parseColor(primaryBtnTextHex))
-      background = makeRoundedDrawable(accentHex, null, radiusDp = 12f)
+      setTextColor(primaryBtnTextColor)
+      background = makeRoundedColorDrawable(accentColor, null, radiusDp = 12f)
       minHeight = dp(50)
       setPadding(dp(20), dp(14), dp(20), dp(14))
       layoutParams = LinearLayout.LayoutParams(
@@ -437,8 +480,8 @@ class KairoOverlayService : Service() {
         isAllCaps = false
         textSize = 14.5f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.parseColor("#9BA7BC"))
-        background = makeRoundedDrawable("#182234", "#243046", radiusDp = 12f)
+        setTextColor(textSecondaryColor)
+        background = makeRoundedColorDrawable(surfaceElevatedColor, borderColor, radiusDp = 12f)
         minHeight = dp(48)
         setPadding(dp(20), dp(13), dp(20), dp(13))
         layoutParams = LinearLayout.LayoutParams(
@@ -465,8 +508,8 @@ class KairoOverlayService : Service() {
         isAllCaps = false
         textSize = 14.5f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.parseColor("#6E7B91"))
-        background = makeRoundedDrawable("#182234", "#243046", radiusDp = 12f)
+        setTextColor(textMutedColor)
+        background = makeRoundedColorDrawable(surfaceElevatedColor, borderColor, radiusDp = 12f)
         minHeight = dp(48)
         setPadding(dp(20), dp(13), dp(20), dp(13))
         text = "Take a breath… ${safeSeconds}s"
@@ -495,7 +538,7 @@ class KairoOverlayService : Service() {
 
         override fun onFinish() {
           continueBtn.isEnabled = true
-          continueBtn.setTextColor(Color.parseColor("#EEF2F7"))
+          continueBtn.setTextColor(textColor)
           continueBtn.text = "Continue to $appLabel (5m pass)"
           insightStrip.text = "Pause complete — choose intentionally."
         }
@@ -506,7 +549,7 @@ class KairoOverlayService : Service() {
     val footer = TextView(this).apply {
       text = "Kairo · Your attention belongs to you"
       textSize = 13f
-      setTextColor(Color.parseColor("#6E7B91"))
+      setTextColor(textMutedColor)
       gravity = Gravity.CENTER
       layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT,

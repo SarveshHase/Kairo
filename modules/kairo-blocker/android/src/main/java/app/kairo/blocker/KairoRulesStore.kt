@@ -79,6 +79,20 @@ data class KairoNativeRules(
   val blockSoundEnabled: Boolean = true,
   val blockSoundId: String = "diwaliRoast",
   val blockSoundLoop: Boolean = true,
+  val blockSoundCustomUri: String? = null,
+  val themeBg: String = "#12120F",
+  val themeSurface: String = "#1C1C18",
+  val themeSurfaceElevated: String = "#262621",
+  val themeBorder: String = "#34342D",
+  val themeText: String = "#F5F3EE",
+  val themeTextSecondary: String = "#AAA69C",
+  val themeTextMuted: String = "#7B776E",
+  val themeAccent: String = "#F05A36",
+  val themeAccentText: String = "#140906",
+  val themeSecondaryAccent: String = "#FF7D5C",
+  val themeSuccess: String = "#34C77B",
+  val themeDanger: String = "#F25C54",
+  val themeIsDark: Boolean = true,
   val schedules: List<NativeScheduleRule> = emptyList(),
   val sleepMode: NativeSleepModeRule = NativeSleepModeRule()
 ) {
@@ -231,6 +245,7 @@ object KairoRulesStore {
       val study = root.optJSONObject("youtubeStudyMode")
       val strict = root.optJSONObject("strictMode")
       val blockSound = root.optJSONObject("blockSound")
+      val themeObj = root.optJSONObject("themeColors")
 
       val whitelist = mutableSetOf<String>()
       val wlArr = study?.optJSONArray("whitelistedChannels")
@@ -313,6 +328,20 @@ object KairoRulesStore {
         blockSoundEnabled = blockSound?.optBoolean("enabled", true) ?: true,
         blockSoundId = blockSound?.optString("soundId", "diwaliRoast") ?: "diwaliRoast",
         blockSoundLoop = blockSound?.optBoolean("loop", true) ?: true,
+        blockSoundCustomUri = blockSound?.optString("customUri")?.takeIf { it.isNotBlank() && it != "null" },
+        themeBg = themeObj?.optString("bg")?.takeIf { it.startsWith("#") } ?: "#12120F",
+        themeSurface = themeObj?.optString("surface")?.takeIf { it.startsWith("#") } ?: "#1C1C18",
+        themeSurfaceElevated = themeObj?.optString("surfaceElevated")?.takeIf { it.startsWith("#") } ?: "#262621",
+        themeBorder = themeObj?.optString("border")?.takeIf { it.startsWith("#") } ?: "#34342D",
+        themeText = themeObj?.optString("text")?.takeIf { it.startsWith("#") } ?: "#F5F3EE",
+        themeTextSecondary = themeObj?.optString("textSecondary")?.takeIf { it.startsWith("#") } ?: "#AAA69C",
+        themeTextMuted = themeObj?.optString("textMuted")?.takeIf { it.startsWith("#") } ?: "#7B776E",
+        themeAccent = themeObj?.optString("accent")?.takeIf { it.startsWith("#") } ?: "#F05A36",
+        themeAccentText = themeObj?.optString("accentText")?.takeIf { it.startsWith("#") } ?: "#140906",
+        themeSecondaryAccent = themeObj?.optString("secondaryAccent")?.takeIf { it.startsWith("#") } ?: "#FF7D5C",
+        themeSuccess = themeObj?.optString("success")?.takeIf { it.startsWith("#") } ?: "#34C77B",
+        themeDanger = themeObj?.optString("danger")?.takeIf { it.startsWith("#") } ?: "#F25C54",
+        themeIsDark = themeObj?.optBoolean("isDark", true) ?: true,
         schedules = scheduleList,
         sleepMode = sleepRule
       )

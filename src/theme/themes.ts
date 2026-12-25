@@ -35,6 +35,32 @@ export interface KairoTheme {
  * - High-contrast text (>= 7:1 primary ink, >= 4.5:1 muted ink, >= 7:1 on filled primary buttons).
  */
 export const KAIRO_THEMES: Record<ThemeId, KairoTheme> = {
+  ember: {
+    id: 'ember',
+    name: 'Ember Carbon',
+    description: 'Matte carbon charcoal with vermilion coral from the Kairo mark',
+    isDark: true,
+    colors: {
+      bg: '#12120F',
+      surface: '#1C1C18',
+      surfaceElevated: '#262621',
+      border: '#34342D',
+      text: '#F5F3EE',
+      textSecondary: '#AAA69C',
+      textMuted: '#7B776E',
+      accent: '#F05A36',
+      accentSoft: 'rgba(240, 90, 54, 0.16)',
+      accentText: '#140906',
+      secondaryAccent: '#FF7D5C',
+      success: '#34C77B',
+      successSoft: 'rgba(52, 199, 123, 0.14)',
+      warning: '#F0A030',
+      warningSoft: 'rgba(240, 160, 48, 0.14)',
+      danger: '#F25C54',
+      dangerSoft: 'rgba(242, 92, 84, 0.16)',
+      tabBarBg: '#161613',
+    },
+  },
   obsidian: {
     id: 'obsidian',
     name: 'Kairo Deep',

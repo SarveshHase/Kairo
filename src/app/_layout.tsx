@@ -59,6 +59,13 @@ function RootNavigator() {
             headerTintColor: theme.colors.text,
           }}
         />
+        <Stack.Screen
+          name="browser"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_bottom',
+          }}
+        />
       </Stack>
     </>
   );

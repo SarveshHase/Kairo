@@ -214,6 +214,44 @@ class KairoBlockerModule : Module() {
       }
     }
 
+    AsyncFunction("playCustomSoundPreview") { uriString: String, loop: Boolean ->
+      stopPreviewPlayer()
+      if (uriString.isBlank()) return@AsyncFunction false
+      try {
+        val player = MediaPlayer().apply {
+          setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+              .build()
+          )
+          if (uriString.startsWith("content://")) {
+            setDataSource(ctx, Uri.parse(uriString))
+          } else {
+            setDataSource(uriString.removePrefix("file://"))
+          }
+          prepare()
+          setVolume(1.0f, 1.0f)
+          isLooping = loop
+          setOnCompletionListener { mp ->
+            if (loop && previewPlayer === mp) {
+              try {
+                mp.seekTo(0)
+                mp.start()
+              } catch (_: Exception) {
+              }
+            }
+          }
+          start()
+        }
+        previewPlayer = player
+        true
+      } catch (_: Exception) {
+        stopPreviewPlayer()
+        false
+      }
+    }
+
     AsyncFunction("stopSoundPreview") {
       stopPreviewPlayer()
       true
