@@ -6,6 +6,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -21,6 +22,7 @@ import {
   Maximize2,
   Minimize2,
   RotateCw,
+  Search,
   ShieldCheck,
   X,
 } from 'lucide-react-native';
@@ -49,11 +51,14 @@ export default function FocusBrowserScreen() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [sessionId, setSessionId] = useState(0);
 
-  const initialSiteObj = FOCUS_BROWSER_SITES[0];
+  const activeSiteObj =
+    FOCUS_BROWSER_SITES.find((s) => s.id === activeSite) ?? FOCUS_BROWSER_SITES[0];
+
   const [currentUri, setCurrentUri] = useState(() =>
-    initialSiteObj.getStartUrl(shortForm, youtubeStudyMode)
+    activeSiteObj.getStartUrl(shortForm, youtubeStudyMode)
   );
 
   const injectedScript = useMemo(
@@ -70,6 +75,13 @@ export default function FocusBrowserScreen() {
     const t = setTimeout(() => setBlockedNotice(null), 3200);
     return () => clearTimeout(t);
   }, [blockedNotice]);
+
+  // Safety timeout so SPA pages never leave the spinner stuck indefinitely
+  useEffect(() => {
+    if (!loading) return;
+    const t = setTimeout(() => setLoading(false), 6000);
+    return () => clearTimeout(t);
+  }, [loading]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -101,10 +113,23 @@ export default function FocusBrowserScreen() {
     setActiveSite(siteId);
     const site = FOCUS_BROWSER_SITES.find((s) => s.id === siteId) ?? FOCUS_BROWSER_SITES[0];
     setCurrentUri(site.getStartUrl(shortForm, youtubeStudyMode));
+    setSearchQuery('');
     setSessionId((n) => n + 1);
     setLoading(true);
     setLoadError(null);
     setBlockedNotice(null);
+  };
+
+  const handleSearchSubmit = () => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+    hapticSelection();
+    const targetUrl = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : activeSiteObj.buildSearchUrl(trimmed);
+    setLoadError(null);
+    setLoading(true);
+    setCurrentUri(targetUrl);
   };
 
   const handleMessage = (event: WebViewMessageEvent) => {
@@ -170,6 +195,7 @@ export default function FocusBrowserScreen() {
               onPress={() => {
                 hapticSelection();
                 setLoadError(null);
+                setLoading(true);
                 webViewRef.current?.reload();
               }}
               style={[
@@ -218,6 +244,39 @@ export default function FocusBrowserScreen() {
               />
             ))}
           </View>
+
+          {/* Built-in Search / URL bar */}
+          <View style={[styles.searchRow, { borderBottomColor: theme.colors.border }]}>
+            <View
+              style={[
+                styles.searchBox,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                },
+              ]}>
+              <Search size={15} color={theme.colors.textMuted} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={activeSiteObj.searchPlaceholder}
+                placeholderTextColor={theme.colors.textMuted}
+                returnKeyType="search"
+                onSubmitEditing={handleSearchSubmit}
+                autoCapitalize="none"
+                style={[styles.searchInput, { color: theme.colors.text }]}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Go"
+                  onPress={handleSearchSubmit}
+                  style={[styles.goBtn, { backgroundColor: theme.colors.accent }]}>
+                  <Text style={[styles.goBtnText, { color: theme.colors.accentText }]}>Go</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
         </>
       ) : null}
 
@@ -245,6 +304,7 @@ export default function FocusBrowserScreen() {
               label="Try again"
               onPress={() => {
                 setLoadError(null);
+                setLoading(true);
                 setSessionId((n) => n + 1);
               }}
             />
@@ -258,6 +318,11 @@ export default function FocusBrowserScreen() {
             injectedJavaScript={injectedScript}
             onMessage={handleMessage}
             onLoadStart={() => setLoading(true)}
+            onLoadProgress={(ev: { nativeEvent?: { progress?: number } }) => {
+              if ((ev.nativeEvent?.progress ?? 0) >= 0.85) {
+                setLoading(false);
+              }
+            }}
             onLoadEnd={() => {
               setLoading(false);
               webViewRef.current?.injectJavaScript(injectedScript);
@@ -270,6 +335,9 @@ export default function FocusBrowserScreen() {
             }}
             onNavigationStateChange={(navState: WebViewNavigation) => {
               setCanGoBack(navState.canGoBack);
+              if (!navState.loading) {
+                setLoading(false);
+              }
               const check = evaluateWebShieldUrl(navState.url, shortForm, youtubeStudyMode);
               if (check.blocked && check.redirectUrl) {
                 incrementShortsBlocked(1);
@@ -379,6 +447,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.sm,
     borderBottomWidth: 1,
+  },
+  searchRow: {
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderBottomWidth: 1,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    minHeight: 40,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    paddingLeft: 12,
+    paddingRight: 6,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    paddingVertical: 8,
+  },
+  goBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  goBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   noticeBar: {
     flexDirection: 'row',

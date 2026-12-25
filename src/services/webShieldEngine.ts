@@ -6,7 +6,15 @@ export interface FocusBrowserSite {
   id: FocusBrowserSiteId;
   label: string;
   hostHint: string;
+  searchPlaceholder: string;
+  buildSearchUrl: (query: string) => string;
   getStartUrl: (shortForm: ShortFormRules, studyMode: YoutubeStudyMode) => string;
+}
+
+export function getYoutubeStudySearchUrl(studyMode: YoutubeStudyMode): string {
+  const firstChannel = studyMode.whitelistedChannels.find((c) => c.trim().length > 0)?.trim();
+  const q = firstChannel || 'educational lectures';
+  return `https://m.youtube.com/results?search_query=${encodeURIComponent(q)}`;
 }
 
 export const FOCUS_BROWSER_SITES: FocusBrowserSite[] = [
@@ -14,30 +22,42 @@ export const FOCUS_BROWSER_SITES: FocusBrowserSite[] = [
     id: 'youtube',
     label: 'YouTube',
     hostHint: 'm.youtube.com',
+    searchPlaceholder: 'Search YouTube videos or channels…',
+    buildSearchUrl: (q) => `https://m.youtube.com/results?search_query=${encodeURIComponent(q)}`,
     getStartUrl: (_shortForm, studyMode) =>
       studyMode.enabled && studyMode.blockHomeFeed
-        ? 'https://m.youtube.com/results?search_query='
-        : 'https://m.youtube.com',
+        ? getYoutubeStudySearchUrl(studyMode)
+        : 'https://m.youtube.com/',
   },
   {
     id: 'instagram',
     label: 'Instagram',
     hostHint: 'instagram.com',
-    // Always open Instagram home/login cleanly so logged-out & logged-in sessions both work reliably;
-    // Reels & Explore links/routes are hidden and redirected back here.
+    searchPlaceholder: 'Open Instagram username or path…',
+    buildSearchUrl: (q) =>
+      `https://www.instagram.com/${encodeURIComponent(q.replace(/^@/, ''))}/`,
     getStartUrl: () => 'https://www.instagram.com/',
   },
   {
     id: 'reddit',
     label: 'Reddit',
     hostHint: 'reddit.com',
+    searchPlaceholder: 'Search Reddit posts or r/subreddits…',
+    buildSearchUrl: (q) =>
+      q.trim().toLowerCase().startsWith('r/')
+        ? `https://www.reddit.com/${q.trim()}/`
+        : `https://www.reddit.com/search/?q=${encodeURIComponent(q)}`,
     getStartUrl: (shortForm) =>
-      shortForm.redditFeed ? 'https://www.reddit.com/search/' : 'https://www.reddit.com/',
+      shortForm.redditFeed
+        ? 'https://www.reddit.com/search/?q=study'
+        : 'https://www.reddit.com/',
   },
   {
     id: 'x',
     label: 'X',
     hostHint: 'x.com',
+    searchPlaceholder: 'Search X posts or @accounts…',
+    buildSearchUrl: (q) => `https://x.com/search?q=${encodeURIComponent(q)}`,
     getStartUrl: (shortForm) =>
       shortForm.xFeed ? 'https://x.com/explore' : 'https://x.com/home',
   },
@@ -50,7 +70,9 @@ export interface UrlCheckResult {
 }
 
 /**
- * Pure URL-level guard used by both WebView navigation checks and unit tests.
+ * Pure URL-level guard for explicit distraction sub-routes (Shorts, Reels, Explore, Popular, TikTok).
+ * Root `/` home feeds are handled in-page (never hard-redirected here) so login flows and SPA
+ * navigations can never enter a redirect loop.
  */
 export function evaluateWebShieldUrl(
   rawUrl: string,
@@ -72,14 +94,7 @@ export function evaluateWebShieldUrl(
       return {
         blocked: true,
         reason: 'YouTube Shorts',
-        redirectUrl: 'https://m.youtube.com/results?search_query=',
-      };
-    }
-    if (studyMode.enabled && studyMode.blockHomeFeed && (path === '/' || path === '')) {
-      return {
-        blocked: true,
-        reason: 'YouTube Home Feed (Study Mode)',
-        redirectUrl: 'https://m.youtube.com/results?search_query=',
+        redirectUrl: getYoutubeStudySearchUrl(studyMode),
       };
     }
   }
@@ -105,21 +120,11 @@ export function evaluateWebShieldUrl(
   }
 
   if (host.includes('reddit.com') && shortForm.redditFeed) {
-    if (path === '/' || path === '' || path.startsWith('/r/popular') || path.startsWith('/r/all')) {
+    if (path.startsWith('/r/popular') || path.startsWith('/r/all')) {
       return {
         blocked: true,
         reason: 'Reddit Feed',
-        redirectUrl: 'https://www.reddit.com/search/',
-      };
-    }
-  }
-
-  if ((host.includes('x.com') || host.includes('twitter.com')) && shortForm.xFeed) {
-    if (path === '/' || path === '' || path === '/home') {
-      return {
-        blocked: true,
-        reason: 'X Home Feed',
-        redirectUrl: 'https://x.com/explore',
+        redirectUrl: 'https://www.reddit.com/search/?q=study',
       };
     }
   }
@@ -129,8 +134,7 @@ export function evaluateWebShieldUrl(
 
 /**
  * Generates targeted CSS rules hiding short-form shelves, Reels/Shorts tabs,
- * miniplayer (when Study Mode blocks a channel), comments, recommendations,
- * and distraction feeds across mobile & desktop web.
+ * miniplayer (when Study Mode is on), comments, recommendations, and distraction feeds.
  */
 export function buildWebShieldCss(
   shortForm: ShortFormRules,
@@ -206,19 +210,23 @@ export function buildWebShieldCss(
 
 /**
  * Generates an injected JavaScript payload for React Native WebView that continuously
- * enforces Kairo's short-form shields and YouTube Study Mode channel whitelist on SPA sites.
+ * enforces Kairo's short-form shields and YouTube Study Mode channel whitelist without redirect loops.
  */
 export function buildWebShieldInjectedScript(
   shortForm: ShortFormRules,
   studyMode: YoutubeStudyMode
 ): string {
   const css = buildWebShieldCss(shortForm, studyMode);
+  const studySearchUrl = getYoutubeStudySearchUrl(studyMode);
   const configJson = JSON.stringify({
     shortForm,
     studyMode: {
       ...studyMode,
-      whitelistedChannels: studyMode.whitelistedChannels.map((c) => c.trim().toLowerCase()).filter(Boolean),
+      whitelistedChannels: studyMode.whitelistedChannels
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean),
     },
+    studySearchUrl,
     css,
   });
 
@@ -276,16 +284,16 @@ export function buildWebShieldInjectedScript(
     if (!el) {
       el = document.createElement('div');
       el.id = 'kairo-study-overlay';
-      el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0B101A;color:#EEF2F7;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
+      el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#12120F;color:#F5F3EE;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
       document.documentElement.appendChild(el);
     }
 
     el.innerHTML =
-      '<div style="width:100%;max-width:360px;background:#121926;border:1px solid #243046;border-radius:16px;padding:24px;text-align:center;">' +
-        '<div style="display:inline-block;padding:6px 12px;border-radius:8px;background:#0D2523;border:1px solid #1D4F49;color:#18C4A8;font-size:13px;font-weight:700;margin-bottom:14px;">Kairo Study Mode</div>' +
-        '<div style="font-size:21px;font-weight:700;margin-bottom:8px;color:#EEF2F7;">' + title + '</div>' +
-        '<div style="font-size:14px;line-height:20px;color:#9BA7BC;margin-bottom:20px;">' + subtitle + '</div>' +
-        '<button id="kairo-study-action" style="width:100%;min-height:46px;border:none;border-radius:12px;background:#18C4A8;color:#041A16;font-size:15px;font-weight:700;cursor:pointer;">' + actionLabel + '</button>' +
+      '<div style="width:100%;max-width:360px;background:#1C1C18;border:1px solid #34342D;border-radius:16px;padding:24px;text-align:center;">' +
+        '<div style="display:inline-block;padding:6px 12px;border-radius:8px;background:rgba(240,90,54,0.16);border:1px solid rgba(240,90,54,0.45);color:#F05A36;font-size:13px;font-weight:700;margin-bottom:14px;">Kairo Study Mode</div>' +
+        '<div style="font-size:21px;font-weight:700;margin-bottom:8px;color:#F5F3EE;">' + title + '</div>' +
+        '<div style="font-size:14px;line-height:20px;color:#AAA69C;margin-bottom:20px;">' + subtitle + '</div>' +
+        '<button id="kairo-study-action" style="width:100%;min-height:46px;border:none;border-radius:12px;background:#F05A36;color:#140906;font-size:15px;font-weight:700;cursor:pointer;">' + actionLabel + '</button>' +
       '</div>';
 
     var btn = document.getElementById('kairo-study-action');
@@ -327,13 +335,17 @@ export function buildWebShieldInjectedScript(
       if ((CFG.shortForm.youtubeShorts || CFG.studyMode.enabled) && path.indexOf('/shorts') === 0) {
         killAllMediaPlayback();
         notifyBlocked('YouTube Shorts');
-        window.location.replace('https://m.youtube.com/results?search_query=');
+        window.location.replace(CFG.studySearchUrl);
         return;
       }
 
       if (CFG.studyMode.enabled && CFG.studyMode.blockHomeFeed && (path === '/' || path === '')) {
-        killAllMediaPlayback();
-        window.location.replace('https://m.youtube.com/results?search_query=');
+        showStudyOverlay(
+          'YouTube Home feed paused',
+          'Use the search bar above to find lectures from your whitelisted study channels.',
+          'Browse study videos',
+          CFG.studySearchUrl
+        );
         return;
       }
 
@@ -363,8 +375,6 @@ export function buildWebShieldInjectedScript(
           return;
         }
 
-        // Fail closed: block immediately once a non-whitelisted channel is identified,
-        // or after 1600ms if no whitelisted channel matched.
         if (channel || (Date.now() - watchStartedMs >= 1600)) {
           lastYoutubeAllowed = false;
           notifyBlocked(channel ? 'YouTube Study Mode (' + channel + ')' : 'YouTube Study Mode');
@@ -373,17 +383,15 @@ export function buildWebShieldInjectedScript(
             channel
               ? '"' + channel + '" is not in your YouTube Study Mode whitelist.'
               : 'Only whitelisted educational channels are allowed in Study Mode.',
-            'Search study videos',
-            'https://m.youtube.com/results?search_query='
+            'Browse study videos',
+            CFG.studySearchUrl
           );
           return;
         }
-        // Keep video paused while verifying channel
         killAllMediaPlayback();
         return;
       }
 
-      // Not on /watch: ensure no lingering non-whitelisted miniplayer keeps playing audio
       if (CFG.studyMode.enabled && !lastYoutubeAllowed) {
         killAllMediaPlayback();
       }
@@ -404,16 +412,24 @@ export function buildWebShieldInjectedScript(
 
     if (host.indexOf('reddit.com') !== -1 && CFG.shortForm.redditFeed) {
       if (path === '/' || path === '' || path.indexOf('/r/popular') === 0 || path.indexOf('/r/all') === 0) {
-        notifyBlocked('Reddit Feed');
-        window.location.replace('https://www.reddit.com/search/');
+        showStudyOverlay(
+          'Reddit feed paused',
+          'Use the search bar above to look up a specific subreddit or question.',
+          'Search Reddit',
+          'https://www.reddit.com/search/?q=study'
+        );
         return;
       }
     }
 
     if ((host.indexOf('x.com') !== -1 || host.indexOf('twitter.com') !== -1) && CFG.shortForm.xFeed) {
-      if (path === '/' || path === '' || path === '/home') {
-        notifyBlocked('X Home Feed');
-        window.location.replace('https://x.com/explore');
+      if (path === '/home') {
+        showStudyOverlay(
+          'X Home feed paused',
+          'Use the search bar above or open Explore and Messages.',
+          'Open Explore',
+          'https://x.com/explore'
+        );
         return;
       }
     }
@@ -423,8 +439,8 @@ export function buildWebShieldInjectedScript(
       showStudyOverlay(
         'TikTok is paused',
         'Short-form blocking is enabled in Kairo.',
-        'Open YouTube Search',
-        'https://m.youtube.com/results?search_query='
+        'Open YouTube study videos',
+        CFG.studySearchUrl
       );
       return;
     }
@@ -433,7 +449,7 @@ export function buildWebShieldInjectedScript(
   }
 
   enforceRules();
-  var interval = setInterval(enforceRules, 550);
+  var interval = setInterval(enforceRules, 650);
   var observer = new MutationObserver(function() {
     applyStyle();
   });

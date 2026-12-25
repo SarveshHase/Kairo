@@ -25,17 +25,18 @@ const baseStudyMode: YoutubeStudyMode = {
 };
 
 describe('Kairo Web Shield Engine (iOS & In-App Study Browser)', () => {
-  test('blocks and redirects YouTube Shorts and Study Mode home feed', () => {
+  test('blocks and redirects YouTube Shorts to a non-empty search query without looping on Home', () => {
     const shortsRes = evaluateWebShieldUrl(
       'https://m.youtube.com/shorts/abc123',
       baseShortForm,
       baseStudyMode
     );
     expect(shortsRes.blocked).toBe(true);
-    expect(shortsRes.redirectUrl).toContain('results?search_query=');
+    expect(shortsRes.redirectUrl).toBe('https://m.youtube.com/results?search_query=3Blue1Brown');
 
+    // Home `/` is shielded in-page (never hard-redirected) to prevent 302 redirect loops
     const homeRes = evaluateWebShieldUrl('https://m.youtube.com/', baseShortForm, baseStudyMode);
-    expect(homeRes.blocked).toBe(true);
+    expect(homeRes.blocked).toBe(false);
 
     const watchRes = evaluateWebShieldUrl(
       'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
@@ -62,18 +63,16 @@ describe('Kairo Web Shield Engine (iOS & In-App Study Browser)', () => {
     expect(dmRes.blocked).toBe(false);
   });
 
-  test('blocks Reddit and X home feeds while allowing Search and Explore', () => {
+  test('blocks Reddit Popular/All while allowing Search and X Messages without root redirect loops', () => {
     expect(
-      evaluateWebShieldUrl('https://www.reddit.com/', baseShortForm, baseStudyMode).blocked
+      evaluateWebShieldUrl('https://www.reddit.com/r/popular', baseShortForm, baseStudyMode)
+        .blocked
     ).toBe(true);
     expect(
       evaluateWebShieldUrl('https://www.reddit.com/search/?q=expo', baseShortForm, baseStudyMode)
         .blocked
     ).toBe(false);
 
-    expect(evaluateWebShieldUrl('https://x.com/home', baseShortForm, baseStudyMode).blocked).toBe(
-      true
-    );
     expect(
       evaluateWebShieldUrl('https://x.com/messages', baseShortForm, baseStudyMode).blocked
     ).toBe(false);
