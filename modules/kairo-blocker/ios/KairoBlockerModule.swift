@@ -2,6 +2,7 @@ import ExpoModulesCore
 import Foundation
 import SwiftUI
 import UIKit
+import UserNotifications
 
 #if canImport(FamilyControls)
 import FamilyControls
@@ -136,6 +137,58 @@ public class KairoBlockerModule: Module {
       let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
       let lockedUntil = self.sharedDefaults.object(forKey: kStrictUntilKey) as? Int64 ?? 0
       return nowMs < lockedUntil
+    }
+
+    AsyncFunction("requestNotificationPermission") { () async -> Bool in
+      let center = UNUserNotificationCenter.current()
+      do {
+        return try await center.requestAuthorization(options: [.alert, .sound])
+      } catch {
+        return false
+      }
+    }
+
+    AsyncFunction("scheduleLocalNotification") { (id: String, title: String, body: String, triggerAtMs: Double) async -> Bool in
+      let center = UNUserNotificationCenter.current()
+      let content = UNMutableNotificationContent()
+      content.title = title
+      content.body = body
+      content.sound = .default
+      let interval = max(1.0, (triggerAtMs / 1000.0) - Date().timeIntervalSince1970)
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+      let req = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+      do {
+        try await center.add(req)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    AsyncFunction("scheduleDailyNotification") { (id: String, title: String, body: String, hour: Int, minute: Int) async -> Bool in
+      let center = UNUserNotificationCenter.current()
+      let content = UNMutableNotificationContent()
+      content.title = title
+      content.body = body
+      content.sound = .default
+      var comps = DateComponents()
+      comps.hour = hour
+      comps.minute = minute
+      let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+      let req = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+      do {
+        try await center.add(req)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    AsyncFunction("cancelLocalNotification") { (id: String) -> Bool in
+      let center = UNUserNotificationCenter.current()
+      center.removePendingNotificationRequests(withIdentifiers: [id])
+      center.removeDeliveredNotifications(withIdentifiers: [id])
+      return true
     }
   }
 

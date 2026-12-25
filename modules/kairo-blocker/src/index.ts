@@ -40,6 +40,21 @@ interface KairoNativeModuleSpec {
     redditUrl: string,
     xUrl: string
   ) => Promise<boolean>;
+  requestNotificationPermission?: () => Promise<boolean>;
+  scheduleLocalNotification?: (
+    id: string,
+    title: string,
+    body: string,
+    triggerAtMs: number
+  ) => Promise<boolean>;
+  scheduleDailyNotification?: (
+    id: string,
+    title: string,
+    body: string,
+    hour: number,
+    minute: number
+  ) => Promise<boolean>;
+  cancelLocalNotification?: (id: string) => Promise<boolean>;
 }
 
 function loadNativeModule(): KairoNativeModuleSpec | null {
@@ -191,6 +206,61 @@ export const KairoBlocker = {
           params.redditUrl,
           params.xUrl
         );
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async requestNotificationPermission(): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.requestNotificationPermission === 'function') {
+      try {
+        return await nativeMod.requestNotificationPermission();
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async scheduleLocalNotification(
+    id: string,
+    title: string,
+    body: string,
+    triggerAtMs: number
+  ): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.scheduleLocalNotification === 'function') {
+      try {
+        return await nativeMod.scheduleLocalNotification(id, title, body, triggerAtMs);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async scheduleDailyNotification(
+    id: string,
+    title: string,
+    body: string,
+    hour: number,
+    minute: number
+  ): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.scheduleDailyNotification === 'function') {
+      try {
+        return await nativeMod.scheduleDailyNotification(id, title, body, hour, minute);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async cancelLocalNotification(id: string): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.cancelLocalNotification === 'function') {
+      try {
+        return await nativeMod.cancelLocalNotification(id);
       } catch {
         return false;
       }

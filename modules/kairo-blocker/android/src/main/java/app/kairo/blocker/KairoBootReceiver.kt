@@ -23,6 +23,7 @@ class KairoBootReceiver : BroadcastReceiver() {
         KairoRulesStore.setStrictUntil(context, 0L)
       }
       KairoMonitorService.syncState(context)
+      KairoNotificationReceiver.rescheduleAllDaily(context)
     }
   }
 }

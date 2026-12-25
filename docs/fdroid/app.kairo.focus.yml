@@ -1,0 +1,35 @@
+Categories:
+  - Time
+  - Productivity
+License: MIT
+AuthorName: Sarvesh Hase
+SourceCode: https://github.com/SarveshHase/Kairo
+IssueTracker: https://github.com/SarveshHase/Kairo/issues
+Changelog: https://github.com/SarveshHase/Kairo/releases
+
+AutoName: Kairo
+
+RepoType: git
+Repo: https://github.com/SarveshHase/Kairo.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: v1.0.0
+    subdir: android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y curl unzip
+    init:
+      - curl -fsSL https://bun.sh/install | bash
+      - export PATH="$HOME/.bun/bin:$PATH"
+      - bun install --frozen-lockfile
+      - bunx expo prebuild --platform android --clean --no-install
+    gradle:
+      - yes
+    ndk: 27.1.12297006
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1

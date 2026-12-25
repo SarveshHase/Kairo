@@ -277,6 +277,38 @@ class KairoBlockerModule : Module() {
       }
       true
     }
+
+    AsyncFunction("requestNotificationPermission") {
+      KairoNotificationReceiver.ensureChannel(ctx)
+      if (KairoNotificationReceiver.hasPermission(ctx)) {
+        return@AsyncFunction true
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val activity = appContext.currentActivity
+        if (activity != null) {
+          activity.runOnUiThread {
+            activity.requestPermissions(
+              arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+              9042
+            )
+          }
+        }
+      }
+      KairoNotificationReceiver.hasPermission(ctx)
+    }
+
+    AsyncFunction("scheduleLocalNotification") { id: String, title: String, body: String, triggerAtMs: Double ->
+      KairoNotificationReceiver.scheduleOneShot(ctx, id, title, body, triggerAtMs.toLong())
+    }
+
+    AsyncFunction("scheduleDailyNotification") { id: String, title: String, body: String, hour: Int, minute: Int ->
+      KairoNotificationReceiver.scheduleDaily(ctx, id, title, body, hour, minute)
+    }
+
+    AsyncFunction("cancelLocalNotification") { id: String ->
+      KairoNotificationReceiver.cancel(ctx, id)
+      true
+    }
   }
 
   private fun stopPreviewPlayer() {

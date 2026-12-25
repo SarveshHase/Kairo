@@ -1,0 +1,7 @@
+Initial open-source F-Droid release of Kairo v1.0.0:
+- Focus timer (Pomodoro, Deep Work, Stopwatch) with reboot persistence
+- UPI-safe UsageStats app blocker, daily app limits, Mindful Pause, Smart Schedules & Sleep Mode
+- Optional Accessibility short-form feed blocker (YouTube Shorts, Instagram Reels, TikTok, Reddit, X, Snapchat) & YouTube Study Mode
+- Native distraction-free Focus Browser with full-screen mode and live feed shields
+- Focus Soundscapes, meme & custom blocked-app audio alerts, Ember Carbon theme, and local Insights with JSON export
+- 100% FOSS: zero Firebase, zero Google Play Services, and zero trackers

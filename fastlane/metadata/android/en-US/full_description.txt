@@ -1,0 +1,15 @@
+Kairo is a 100% open-source, privacy-first focus timer, app blocker, short-form feed blocker, and digital wellbeing companion with every feature free forever — no accounts, no ads, no analytics, and no Google Play Services.
+
+Key features:
+- Focus Timer (Pomodoro, Deep Work, and Stopwatch) with reboot-persistent countdowns, streaks, and daily Focus Score
+- App Blocker & Daily Limits using Usage Access (works without Accessibility Service so UPI/banking apps stay unaffected)
+- Short-Form Feed Blocker for YouTube Shorts, Instagram Reels, TikTok, Snapchat Spotlight, Reddit feeds, and X feeds
+- YouTube Study Mode with channel whitelisting, home feed redirect, comment/recommendation hiding, and miniplayer blocking
+- Built-in Distraction-Free Focus Browser with live Shorts/Reels filtering, Study Mode, full-screen viewing, and search bar
+- Mindful Pause breathing screen before opening distracting apps
+- Smart Recurring Schedules, Sleep Mode, and Strict Lock with optional anti-uninstall protection
+- Focus Soundscapes (Rain, Ocean, Forest, Brown Noise, Alpha Waves) and customizable Blocked App Alert sounds (including custom audio files)
+- Local SQLite Insights & JSON data export — all usage stats stay 100% on your device
+
+Privacy & Permissions:
+All blocking rules, usage statistics, and focus sessions stay strictly on-device. Usage Access and Display Overlay power core app blocking; Accessibility Service is optional and scoped strictly to social media apps for in-app Shorts/Reels filtering.

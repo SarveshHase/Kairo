@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "app.kairo.focus",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#1A1A17",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -65,7 +66,6 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-notifications",
       "./modules/kairo-blocker/app.plugin.js",
       "expo-status-bar",
       "expo-asset"

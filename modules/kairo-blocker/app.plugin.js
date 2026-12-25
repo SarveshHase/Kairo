@@ -236,6 +236,18 @@ function withKairoAndroidManifest(config) {
       });
     }
 
+    const hasNotifReceiver = app.receiver.some(
+      (r) => r.$?.['android:name'] === 'app.kairo.blocker.KairoNotificationReceiver'
+    );
+    if (!hasNotifReceiver) {
+      app.receiver.push({
+        $: {
+          'android:name': 'app.kairo.blocker.KairoNotificationReceiver',
+          'android:exported': 'false',
+        },
+      });
+    }
+
     return modConfig;
   });
 }
