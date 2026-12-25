@@ -5,7 +5,6 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -476,7 +475,7 @@ class KairoFocusBrowserActivity : Activity() {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.databaseEnabled = true
-    settings.mediaPlaybackRequiresUserAction = false
+    settings.mediaPlaybackRequiresUserGesture = false
     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     settings.useWideViewPort = true
     settings.loadWithOverviewMode = true
@@ -563,14 +562,18 @@ class KairoFocusBrowserActivity : Activity() {
       }
 
       override fun onHideCustomView() {
-        customVideoContainer.removeAllViews()
-        customVideoContainer.visibility = View.GONE
-        customVideoView = null
-        customViewCallback?.onCustomViewHidden()
-        customViewCallback = null
-        setFullscreenMode(false)
+        hideCustomVideo()
       }
     }
+  }
+
+  private fun hideCustomVideo() {
+    customVideoContainer.removeAllViews()
+    customVideoContainer.visibility = View.GONE
+    customVideoView = null
+    customViewCallback?.onCustomViewHidden()
+    customViewCallback = null
+    setFullscreenMode(false)
   }
 
   private inner class KairoJsBridge {
@@ -591,7 +594,7 @@ class KairoFocusBrowserActivity : Activity() {
   @Deprecated("Deprecated in Java")
   override fun onBackPressed() {
     if (customVideoView != null) {
-      webView.webChromeClient?.onHideCustomView()
+      hideCustomVideo()
       return
     }
     if (isFullscreen) {
