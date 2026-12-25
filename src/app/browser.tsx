@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
+  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -345,19 +346,23 @@ export default function FocusBrowserScreen() {
                 navigateToSafeUrl(check.redirectUrl);
               }
             }}
-            onShouldStartLoadWithRequest={(req: { url: string; isTopFrame?: boolean }) => {
-              if (req.isTopFrame === false) return true;
-              const check = evaluateWebShieldUrl(req.url, shortForm, youtubeStudyMode);
-              if (check.blocked) {
-                incrementShortsBlocked(1);
-                setBlockedNotice(`Shielded: ${check.reason ?? 'Distraction'}`);
-                if (check.redirectUrl) {
-                  navigateToSafeUrl(check.redirectUrl);
+            {...(Platform.OS === 'ios'
+              ? {
+                  onShouldStartLoadWithRequest: (req: { url: string; isTopFrame?: boolean }) => {
+                    if (req.isTopFrame === false) return true;
+                    const check = evaluateWebShieldUrl(req.url, shortForm, youtubeStudyMode);
+                    if (check.blocked) {
+                      incrementShortsBlocked(1);
+                      setBlockedNotice(`Shielded: ${check.reason ?? 'Distraction'}`);
+                      if (check.redirectUrl) {
+                        navigateToSafeUrl(check.redirectUrl);
+                      }
+                      return false;
+                    }
+                    return true;
+                  },
                 }
-                return false;
-              }
-              return true;
-            }}
+              : {})}
             setSupportMultipleWindows={false}
             mixedContentMode="compatibility"
             allowsFullscreenVideo

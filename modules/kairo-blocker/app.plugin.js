@@ -89,6 +89,22 @@ function withKairoAndroidManifest(config) {
 
     app.service = app.service ?? [];
     app.receiver = app.receiver ?? [];
+    app.activity = app.activity ?? [];
+
+    const hasFocusBrowser = app.activity.some(
+      (a) => a.$?.['android:name'] === 'app.kairo.blocker.KairoFocusBrowserActivity'
+    );
+    if (!hasFocusBrowser) {
+      app.activity.push({
+        $: {
+          'android:name': 'app.kairo.blocker.KairoFocusBrowserActivity',
+          'android:exported': 'false',
+          'android:hardwareAccelerated': 'true',
+          'android:configChanges': 'orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout',
+          'android:theme': '@android:style/Theme.DeviceDefault.NoActionBar',
+        },
+      });
+    }
 
     const hasAccessibility = app.service.some(
       (s) => s.$?.['android:name'] === 'app.kairo.blocker.KairoAccessibilityService'

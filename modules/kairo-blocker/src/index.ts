@@ -32,6 +32,14 @@ interface KairoNativeModuleSpec {
   playSoundPreview?: (soundId: string, loop: boolean) => Promise<boolean>;
   playCustomSoundPreview?: (uri: string, loop: boolean) => Promise<boolean>;
   stopSoundPreview?: () => Promise<boolean>;
+  openFocusBrowser?: (
+    initialSite: string,
+    injectedScript: string,
+    youtubeUrl: string,
+    instagramUrl: string,
+    redditUrl: string,
+    xUrl: string
+  ) => Promise<boolean>;
 }
 
 function loadNativeModule(): KairoNativeModuleSpec | null {
@@ -158,6 +166,31 @@ export const KairoBlocker = {
     if (nativeMod && typeof nativeMod.stopSoundPreview === 'function') {
       try {
         return await nativeMod.stopSoundPreview();
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async openFocusBrowser(params: {
+    initialSite?: string;
+    injectedScript: string;
+    youtubeUrl: string;
+    instagramUrl: string;
+    redditUrl: string;
+    xUrl: string;
+  }): Promise<boolean> {
+    if (nativeMod && typeof nativeMod.openFocusBrowser === 'function') {
+      try {
+        return await nativeMod.openFocusBrowser(
+          params.initialSite ?? 'youtube',
+          params.injectedScript,
+          params.youtubeUrl,
+          params.instagramUrl,
+          params.redditUrl,
+          params.xUrl
+        );
       } catch {
         return false;
       }

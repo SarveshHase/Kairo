@@ -40,6 +40,10 @@ import {
   isScheduleCurrentlyActive,
   isSleepModeCurrentlyActive,
 } from '@/services/rulesEngine';
+import {
+  FOCUS_BROWSER_SITES,
+  buildWebShieldInjectedScript,
+} from '@/services/webShieldEngine';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
 import { RADIUS, SPACE } from '@/theme/themes';
@@ -523,7 +527,24 @@ export default function BlockerScreen() {
           label="Open Focus browser"
           variant="secondary"
           icon={<Globe size={16} color={theme.colors.accent} />}
-          onPress={() => router.push('/browser')}
+          onPress={async () => {
+            if (Platform.OS === 'android') {
+              const yt = FOCUS_BROWSER_SITES.find((s) => s.id === 'youtube')!;
+              const ig = FOCUS_BROWSER_SITES.find((s) => s.id === 'instagram')!;
+              const rd = FOCUS_BROWSER_SITES.find((s) => s.id === 'reddit')!;
+              const x = FOCUS_BROWSER_SITES.find((s) => s.id === 'x')!;
+              const opened = await KairoBlocker.openFocusBrowser({
+                initialSite: 'youtube',
+                injectedScript: buildWebShieldInjectedScript(shortForm, youtubeStudyMode),
+                youtubeUrl: yt.getStartUrl(shortForm, youtubeStudyMode),
+                instagramUrl: ig.getStartUrl(shortForm, youtubeStudyMode),
+                redditUrl: rd.getStartUrl(shortForm, youtubeStudyMode),
+                xUrl: x.getStartUrl(shortForm, youtubeStudyMode),
+              });
+              if (opened) return;
+            }
+            router.push('/browser');
+          }}
         />
       </Card>
 

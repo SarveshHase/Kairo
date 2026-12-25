@@ -256,6 +256,20 @@ class KairoBlockerModule : Module() {
       stopPreviewPlayer()
       true
     }
+
+    AsyncFunction("openFocusBrowser") { initialSite: String, injectedScript: String, youtubeUrl: String, instagramUrl: String, redditUrl: String, xUrl: String ->
+      val intent = Intent(ctx, KairoFocusBrowserActivity::class.java).apply {
+        putExtra("initialSite", initialSite)
+        putExtra("injectedScript", injectedScript)
+        putExtra("youtubeUrl", youtubeUrl)
+        putExtra("instagramUrl", instagramUrl)
+        putExtra("redditUrl", redditUrl)
+        putExtra("xUrl", xUrl)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      ctx.startActivity(intent)
+      true
+    }
   }
 
   private fun stopPreviewPlayer() {
