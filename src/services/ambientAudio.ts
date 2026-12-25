@@ -7,28 +7,43 @@ import {
 } from 'expo-audio';
 import { Platform } from 'react-native';
 import { KairoBlocker } from '@kairo/blocker';
-import type { SoundTrackId, SoundTrackState } from '@/types/kairo';
+import type { BlockAlertSoundId, SoundTrackId, SoundTrackState } from '@/types/kairo';
 
+/**
+ * Genuine offline ambient Focus Soundscapes (layered background audio for deep work).
+ */
 const SOUND_SOURCES: Record<SoundTrackId, AudioSource> = {
-  roast: require('../../assets/sounds/roast.wav'),
-  diwaliRoast: require('../../assets/sounds/diwali_roast.mp3'),
   rain: require('../../assets/sounds/rain.wav'),
-  brownNoise: require('../../assets/sounds/brown_noise.wav'),
-  whiteNoise: require('../../assets/sounds/white_noise.wav'),
   forest: require('../../assets/sounds/forest_wind.wav'),
+  whiteNoise: require('../../assets/sounds/white_noise.wav'),
+  brownNoise: require('../../assets/sounds/brown_noise.wav'),
   binauralAlpha: require('../../assets/sounds/binaural_alpha.wav'),
 };
 
 /**
+ * Funny stop-meme voice alerts played when a blocked app screen appears.
+ */
+const BLOCK_ALERT_SOURCES: Record<BlockAlertSoundId, AudioSource> = {
+  stopGetHelp: require('../../assets/sounds/meme_stop_help.mp3'),
+  caughtIn4k: require('../../assets/sounds/meme_caught_4k.mp3'),
+  emotionalDamage: require('../../assets/sounds/meme_emotional_damage.mp3'),
+  bonkFocus: require('../../assets/sounds/meme_bonk_jail.mp3'),
+  missionFailed: require('../../assets/sounds/meme_mission_failed.mp3'),
+  roast: require('../../assets/sounds/roast.wav'),
+};
+
+export type PreviewAudioId = BlockAlertSoundId | 'custom';
+
+/**
  * Bundled Cross-Platform Audio Engine:
- * - On Android: uses native `KairoBlocker.playSoundPreview()` (exact same `res/raw` + `MediaPlayer`
- *   used by `KairoOverlayService`) for previews, with `expo-audio` seamlessly powering multi-track
- *   mixing and iOS/Web playback.
+ * - On Android: uses native `KairoBlocker.playSoundPreview()` / `playCustomSoundPreview()`
+ *   (exact same `res/raw` + `MediaPlayer` used by `KairoOverlayService`) for alert previews,
+ *   while `expo-audio` powers multi-track Focus Soundscapes mixing and iOS/Web playback.
  */
 class AmbientAudioEngine {
   private players = new Map<SoundTrackId, AudioPlayer>();
   private previewPlayer: AudioPlayer | null = null;
-  private previewId: SoundTrackId | 'custom' | null = null;
+  private previewId: PreviewAudioId | null = null;
   private usingNativePreview = false;
   private audioModeReady = false;
   private isPlaying = false;
@@ -51,8 +66,10 @@ class AmbientAudioEngine {
   private getOrCreatePlayer(id: SoundTrackId): AudioPlayer | null {
     const existing = this.players.get(id);
     if (existing) return existing;
+    const source = SOUND_SOURCES[id];
+    if (!source) return null;
     try {
-      const player = createAudioPlayer(SOUND_SOURCES[id], {
+      const player = createAudioPlayer(source, {
         keepAudioSessionActive: true,
       });
       player.loop = true;
@@ -97,14 +114,16 @@ class AmbientAudioEngine {
     }
   }
 
-  async togglePreview(id: SoundTrackId, loop: boolean = true): Promise<SoundTrackId | null> {
+  async togglePreview(
+    id: BlockAlertSoundId,
+    loop: boolean = true
+  ): Promise<PreviewAudioId | null> {
     if (this.previewId === id) {
       this.stopPreview();
       return null;
     }
     this.stopPreview();
 
-    // Prefer native Android MediaPlayer preview (tests exact res/raw audio used on the Block Screen)
     if (Platform.OS === 'android') {
       const ok = await KairoBlocker.playSoundPreview(id, loop);
       if (ok) {
@@ -116,7 +135,7 @@ class AmbientAudioEngine {
 
     await this.ensureAudioMode();
     try {
-      const player = createAudioPlayer(SOUND_SOURCES[id], {
+      const player = createAudioPlayer(BLOCK_ALERT_SOURCES[id], {
         keepAudioSessionActive: true,
       });
       player.loop = loop;
@@ -184,7 +203,7 @@ class AmbientAudioEngine {
     this.previewId = null;
   }
 
-  getActivePreviewId(): SoundTrackId | 'custom' | null {
+  getActivePreviewId(): PreviewAudioId | null {
     return this.previewId;
   }
 

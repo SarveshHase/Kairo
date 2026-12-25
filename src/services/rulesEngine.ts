@@ -235,7 +235,7 @@ export function buildNativeBlockerPayload(params: {
     focusBlockedPackages: params.apps.map((a) => a.packageName),
     blockSound: params.blockSound ?? {
       enabled: true,
-      soundId: 'diwaliRoast',
+      soundId: 'stopGetHelp',
       loop: true,
     },
     themeColors: params.themeColors,

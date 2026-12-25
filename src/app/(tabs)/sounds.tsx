@@ -25,7 +25,44 @@ import { hapticSelection } from '@/services/haptics';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
 import { RADIUS, SPACE } from '@/theme/themes';
-import type { BlockSoundId, SoundTrackId } from '@/types/kairo';
+import type { BlockAlertSoundId, BlockSoundId } from '@/types/kairo';
+
+const MEME_ALERT_OPTIONS: {
+  id: BlockAlertSoundId;
+  label: string;
+  subtitle: string;
+}[] = [
+  {
+    id: 'stopGetHelp',
+    label: 'Stop It, Get Some Help',
+    subtitle: 'Classic intervention meme — put the phone down',
+  },
+  {
+    id: 'caughtIn4k',
+    label: 'Caught in 4K',
+    subtitle: 'Ladies and gentlemen, we got him trying to doomscroll',
+  },
+  {
+    id: 'emotionalDamage',
+    label: 'Emotional Damage',
+    subtitle: 'Your future self is crying right now — close this app',
+  },
+  {
+    id: 'bonkFocus',
+    label: 'Focus Jail Bonk',
+    subtitle: 'Bonk! Straight to focus jail — hands off the reels',
+  },
+  {
+    id: 'missionFailed',
+    label: 'Mission Failed',
+    subtitle: 'Mission failed — just kidding, get back to work',
+  },
+  {
+    id: 'roast',
+    label: 'Chala Jaa Roast',
+    subtitle: 'Desi anti-scroll voice roast on loop',
+  },
+];
 
 export default function SoundsScreen() {
   const theme = useKairoTheme();
@@ -35,7 +72,7 @@ export default function SoundsScreen() {
   const setSoundVolume = useKairoStore((s) => s.setSoundVolume);
   const updateBlockSound = useKairoStore((s) => s.updateBlockSound);
 
-  const [previewingId, setPreviewingId] = useState<SoundTrackId | 'custom' | null>(null);
+  const [previewingId, setPreviewingId] = useState<BlockAlertSoundId | 'custom' | null>(null);
   const [mixPlaying, setMixPlaying] = useState(false);
 
   useEffect(() => {
@@ -49,7 +86,7 @@ export default function SoundsScreen() {
     };
   }, []);
 
-  const handlePreview = async (id: SoundTrackId) => {
+  const handlePreview = async (id: BlockAlertSoundId) => {
     hapticSelection();
     if (mixPlaying) setMixPlaying(false);
     const active = await ambientAudio.togglePreview(id, blockSound.loop);
@@ -120,7 +157,7 @@ export default function SoundsScreen() {
       setPreviewingId(null);
     }
     updateBlockSound({
-      soundId: blockSound.soundId === 'custom' ? 'diwaliRoast' : blockSound.soundId,
+      soundId: blockSound.soundId === 'custom' ? 'stopGetHelp' : blockSound.soundId,
       customUri: null,
       customLabel: null,
     });
@@ -135,13 +172,8 @@ export default function SoundsScreen() {
     setMixPlaying((prev) => !prev);
   };
 
-  const blockOptions: { id: BlockSoundId; label: string; subtitle: string; tag?: string }[] = [
-    ...sounds.map((s) => ({
-      id: s.id as BlockSoundId,
-      label: s.label,
-      subtitle: s.subtitle,
-      tag: s.id === 'roast' ? 'WAV' : s.id === 'diwaliRoast' ? 'MP3' : undefined,
-    })),
+  const blockOptions: { id: BlockSoundId; label: string; subtitle: string }[] = [
+    ...MEME_ALERT_OPTIONS,
     {
       id: 'none',
       label: 'Silent',
@@ -281,20 +313,13 @@ export default function SoundsScreen() {
                 },
               ]}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={styles.nameRow}>
-                  <Text
-                    style={[
-                      styles.trackName,
-                      { color: selected ? theme.colors.accent : theme.colors.text },
-                    ]}>
-                    {opt.label}
-                  </Text>
-                  {opt.tag && !opt.label.includes(opt.tag) ? (
-                    <Text style={[styles.formatTag, { color: theme.colors.textMuted }]}>
-                      · {opt.tag}
-                    </Text>
-                  ) : null}
-                </View>
+                <Text
+                  style={[
+                    styles.trackName,
+                    { color: selected ? theme.colors.accent : theme.colors.text },
+                  ]}>
+                  {opt.label}
+                </Text>
                 <Text style={[styles.trackSub, { color: theme.colors.textSecondary }]}>
                   {opt.subtitle}
                 </Text>
@@ -304,7 +329,7 @@ export default function SoundsScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={isPreviewing ? `Stop ${opt.label}` : `Preview ${opt.label}`}
-                  onPress={() => handlePreview(opt.id as SoundTrackId)}
+                  onPress={() => handlePreview(opt.id as BlockAlertSoundId)}
                   style={[
                     styles.playBtn,
                     {
@@ -335,7 +360,7 @@ export default function SoundsScreen() {
         <View style={styles.cardHeadPad}>
           <SectionHeader
             title="Focus soundscapes"
-            subtitle="Layer offline ambient tracks during deep work"
+            subtitle="Offline ambient mixer to mask room noise while studying or working"
           />
           <PrimaryButton
             label={mixPlaying ? 'Stop focus mix' : 'Play focus mix'}

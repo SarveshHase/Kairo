@@ -90,13 +90,12 @@ class KairoOverlayService : Service() {
 
   private fun mapSoundIdToRawName(soundId: String): String? {
     return when (soundId) {
+      "stopGetHelp" -> "kairo_sound_meme_stop_help"
+      "caughtIn4k" -> "kairo_sound_meme_caught_4k"
+      "emotionalDamage" -> "kairo_sound_meme_emotional_damage"
+      "bonkFocus" -> "kairo_sound_meme_bonk_jail"
+      "missionFailed" -> "kairo_sound_meme_mission_failed"
       "roast" -> "kairo_sound_roast"
-      "diwaliRoast" -> "kairo_sound_diwali_roast"
-      "rain" -> "kairo_sound_rain"
-      "brownNoise" -> "kairo_sound_brown_noise"
-      "whiteNoise" -> "kairo_sound_white_noise"
-      "forest" -> "kairo_sound_forest_wind"
-      "binauralAlpha" -> "kairo_sound_binaural_alpha"
       else -> null
     }
   }

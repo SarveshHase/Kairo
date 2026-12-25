@@ -83,15 +83,21 @@ export interface SleepModeConfig {
 }
 
 export type SoundTrackId =
-  | 'roast'
-  | 'diwaliRoast'
   | 'rain'
-  | 'brownNoise'
-  | 'whiteNoise'
   | 'forest'
+  | 'whiteNoise'
+  | 'brownNoise'
   | 'binauralAlpha';
 
-export type BlockSoundId = SoundTrackId | 'custom' | 'none';
+export type BlockAlertSoundId =
+  | 'stopGetHelp'
+  | 'caughtIn4k'
+  | 'emotionalDamage'
+  | 'bonkFocus'
+  | 'missionFailed'
+  | 'roast';
+
+export type BlockSoundId = BlockAlertSoundId | 'custom' | 'none';
 
 export interface BlockSoundConfig {
   enabled: boolean;

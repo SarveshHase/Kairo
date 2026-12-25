@@ -135,53 +135,39 @@ export const DEFAULT_SCHEDULES: ScheduleRule[] = [
 
 export const DEFAULT_SOUNDS: SoundTrackState[] = [
   {
-    id: 'roast',
-    label: 'Chala Ja Roast (WAV)',
-    subtitle: 'Custom voice roast on loop • Maximum anti-scroll energy 🔥',
-    enabled: false,
-    volume: 1.0,
-  },
-  {
-    id: 'diwaliRoast',
-    label: 'Diwali Wake-Up Roast (MP3)',
-    subtitle: 'Custom Diwali voice alert on loop • Instant snap-out-of-it 🪔',
-    enabled: false,
-    volume: 1.0,
-  },
-  {
     id: 'rain',
     label: 'Soft Rain',
-    subtitle: 'Filtered steady rainfall',
+    subtitle: 'Steady window rain & gentle droplets',
     enabled: true,
     volume: 0.7,
   },
   {
-    id: 'brownNoise',
-    label: 'Brown Noise',
-    subtitle: 'Deep warm focus rumble',
+    id: 'forest',
+    label: 'Forest & Birds',
+    subtitle: 'Swaying treetop breeze & morning songbirds',
     enabled: false,
     volume: 0.6,
   },
   {
-    id: 'binauralAlpha',
-    label: 'Alpha 10 Hz',
-    subtitle: 'Binaural calm focus wave',
-    enabled: false,
-    volume: 0.45,
-  },
-  {
-    id: 'forest',
-    label: 'Forest Wind',
-    subtitle: 'Gentle pine breeze',
+    id: 'whiteNoise',
+    label: 'Ocean Waves',
+    subtitle: 'Rhythmic coastal surf rolling ashore',
     enabled: false,
     volume: 0.55,
   },
   {
-    id: 'whiteNoise',
-    label: 'White Noise',
-    subtitle: 'Crisp acoustic masking',
+    id: 'brownNoise',
+    label: 'Deep Brown Hum',
+    subtitle: 'Warm low-frequency cabin rumble',
     enabled: false,
-    volume: 0.4,
+    volume: 0.55,
+  },
+  {
+    id: 'binauralAlpha',
+    label: 'Alpha Focus Pad',
+    subtitle: 'Warm harmonic chords with 10 Hz binaural beat',
+    enabled: false,
+    volume: 0.5,
   },
 ];
 
@@ -196,6 +182,7 @@ export const FOCUS_TAGS = [
 
 interface PersistedSlice {
   themeId: ThemeId;
+  themeMigratedToEmber?: boolean;
   dailyFocusGoalMinutes: number;
   apps: AppBlockRule[];
   shortForm: ShortFormRules;
@@ -307,6 +294,7 @@ interface KairoStore extends PersistedSlice {
 
 const initialPersistedState = (): PersistedSlice => ({
   themeId: 'ember',
+  themeMigratedToEmber: true,
   dailyFocusGoalMinutes: 120,
   apps: DEFAULT_APPS,
   shortForm: {
@@ -355,7 +343,7 @@ const initialPersistedState = (): PersistedSlice => ({
   sounds: DEFAULT_SOUNDS,
   blockSound: {
     enabled: true,
-    soundId: 'diwaliRoast',
+    soundId: 'stopGetHelp',
     loop: true,
   },
   wittyNudges: {
@@ -372,6 +360,7 @@ const initialPersistedState = (): PersistedSlice => ({
 function pickPersisted(state: KairoStore): PersistedSlice {
   return {
     themeId: state.themeId,
+    themeMigratedToEmber: state.themeMigratedToEmber,
     dailyFocusGoalMinutes: state.dailyFocusGoalMinutes,
     apps: state.apps,
     shortForm: state.shortForm,
@@ -443,17 +432,49 @@ export const useKairoStore = create<KairoStore>((set, get) => ({
           }
         }
 
-        // Ensure newly added bundled sound tracks (like diwaliRoast) appear even for existing saved state
+        // Keep Focus Soundscapes strictly to genuine ambient tracks (with updated labels/descriptions)
         const savedSounds = parsed.sounds ?? [];
-        const mergedSounds = DEFAULT_SOUNDS.map(
-          (def) => savedSounds.find((s) => s.id === def.id) ?? def
-        );
+        const mergedSounds = DEFAULT_SOUNDS.map((def) => {
+          const existing = savedSounds.find((s) => s.id === def.id);
+          return existing
+            ? { ...def, enabled: existing.enabled, volume: existing.volume }
+            : def;
+        });
+
+        // Migrate deprecated Diwali / ambient block alert IDs to the new Stop-Meme default
+        const validAlertIds = new Set([
+          'stopGetHelp',
+          'caughtIn4k',
+          'emotionalDamage',
+          'bonkFocus',
+          'missionFailed',
+          'roast',
+          'custom',
+          'none',
+        ]);
+        const rawBlockSound = parsed.blockSound;
+        const migratedBlockSound: BlockSoundConfig = rawBlockSound
+          ? {
+              ...rawBlockSound,
+              soundId: validAlertIds.has(rawBlockSound.soundId)
+                ? rawBlockSound.soundId
+                : 'stopGetHelp',
+            }
+          : { enabled: true, soundId: 'stopGetHelp', loop: true };
+
+        // One-time migration: switch existing installs from old obsidian default to Ember Carbon orange theme
+        const nextThemeId: ThemeId =
+          !parsed.themeMigratedToEmber && (!parsed.themeId || parsed.themeId === 'obsidian')
+            ? 'ember'
+            : (parsed.themeId ?? 'ember');
 
         set((prev) => ({
           ...prev,
           ...parsed,
+          themeId: nextThemeId,
+          themeMigratedToEmber: true,
           sounds: mergedSounds,
-          blockSound: parsed.blockSound ?? prev.blockSound,
+          blockSound: migratedBlockSound,
           wittyNudges: parsed.wittyNudges ?? prev.wittyNudges,
           activeTimer: finalTimer,
           isFocusSessionRunning: resumedRunning && !(finalTimer?.isBreakPhase ?? false),

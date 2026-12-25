@@ -483,6 +483,8 @@ class KairoFocusBrowserActivity : Activity() {
     settings.setSupportZoom(true)
     settings.builtInZoomControls = true
     settings.displayZoomControls = false
+    // Strip "; wv" token so Google/YouTube/Instagram treat this like standard mobile Chrome
+    settings.userAgentString = settings.userAgentString.replace("; wv)", ")")
 
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(true)
