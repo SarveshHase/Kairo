@@ -69,13 +69,22 @@
   }
 
   function applyStyle() {
+    const css = buildCss();
     let style = document.getElementById('kairo-safari-style');
+    if (!css) {
+      if (style) style.remove();
+      return;
+    }
     if (!style) {
       style = document.createElement('style');
       style.id = 'kairo-safari-style';
+      style.textContent = css;
       (document.head || document.documentElement).appendChild(style);
+      return;
     }
-    style.textContent = buildCss();
+    if (style.textContent !== css) {
+      style.textContent = css;
+    }
   }
 
   function removeOverlay() {

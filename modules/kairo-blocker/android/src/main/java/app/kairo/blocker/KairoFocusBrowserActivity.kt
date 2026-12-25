@@ -17,6 +17,7 @@ import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -523,11 +524,32 @@ class KairoFocusBrowserActivity : Activity() {
         return false
       }
 
+      override fun onPageCommitVisible(view: WebView?, url: String?) {
+        super.onPageCommitVisible(view, url)
+        if (injectedScript.isNotBlank()) {
+          view?.evaluateJavascript(injectedScript, null)
+        }
+      }
+
       override fun onPageFinished(view: WebView?, url: String?) {
         super.onPageFinished(view, url)
         progressBar.visibility = View.GONE
         if (injectedScript.isNotBlank()) {
           view?.evaluateJavascript(injectedScript, null)
+        }
+      }
+
+      override fun onReceivedError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        error: WebResourceError?
+      ) {
+        super.onReceivedError(view, request, error)
+        if (request?.isForMainFrame == true) {
+          progressBar.visibility = View.GONE
+          val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
+            ?: "Check your internet connection"
+          showNotice("Load error: $desc")
         }
       }
     }

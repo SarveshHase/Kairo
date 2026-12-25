@@ -257,16 +257,24 @@ class KairoBlockerModule : Module() {
     }
 
     AsyncFunction("openFocusBrowser") { initialSite: String, injectedScript: String, youtubeUrl: String, instagramUrl: String, redditUrl: String, xUrl: String ->
-      val intent = Intent(ctx, KairoFocusBrowserActivity::class.java).apply {
+      val activity = appContext.currentActivity
+      val targetContext = activity ?: ctx
+      val intent = Intent(targetContext, KairoFocusBrowserActivity::class.java).apply {
         putExtra("initialSite", initialSite)
         putExtra("injectedScript", injectedScript)
         putExtra("youtubeUrl", youtubeUrl)
         putExtra("instagramUrl", instagramUrl)
         putExtra("redditUrl", redditUrl)
         putExtra("xUrl", xUrl)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
-      ctx.startActivity(intent)
+      if (activity != null) {
+        activity.runOnUiThread {
+          activity.startActivity(intent)
+        }
+      } else {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent)
+      }
       true
     }
   }

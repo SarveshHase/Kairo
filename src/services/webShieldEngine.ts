@@ -263,13 +263,22 @@ export function buildWebShieldInjectedScript(
   }
 
   function applyStyle() {
+    var desiredCss = CFG.css || '';
     var existing = document.getElementById('kairo-web-shield-style');
+    if (!desiredCss) {
+      if (existing) existing.remove();
+      return;
+    }
     if (!existing) {
       existing = document.createElement('style');
       existing.id = 'kairo-web-shield-style';
+      existing.textContent = desiredCss;
       (document.head || document.documentElement).appendChild(existing);
+      return;
     }
-    existing.textContent = CFG.css || '';
+    if (existing.textContent !== desiredCss) {
+      existing.textContent = desiredCss;
+    }
   }
 
   function removeStudyOverlay() {
@@ -280,13 +289,18 @@ export function buildWebShieldInjectedScript(
   function showStudyOverlay(title, subtitle, actionLabel, actionUrl) {
     killAllMediaPlayback();
 
+    var overlayKey = title + '|' + subtitle + '|' + actionUrl;
     var el = document.getElementById('kairo-study-overlay');
+    if (el && el.getAttribute('data-kairo-key') === overlayKey) {
+      return;
+    }
     if (!el) {
       el = document.createElement('div');
       el.id = 'kairo-study-overlay';
       el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#12120F;color:#F5F3EE;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
       document.documentElement.appendChild(el);
     }
+    el.setAttribute('data-kairo-key', overlayKey);
 
     el.innerHTML =
       '<div style="width:100%;max-width:360px;background:#1C1C18;border:1px solid #34342D;border-radius:16px;padding:24px;text-align:center;">' +
@@ -450,16 +464,9 @@ export function buildWebShieldInjectedScript(
 
   enforceRules();
   var interval = setInterval(enforceRules, 650);
-  var observer = new MutationObserver(function() {
-    applyStyle();
-  });
-  if (document.documentElement) {
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-  }
 
   window.__kairoWebShieldCleanup = function() {
     clearInterval(interval);
-    observer.disconnect();
     removeStudyOverlay();
   };
 })();

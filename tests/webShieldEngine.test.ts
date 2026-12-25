@@ -87,5 +87,9 @@ describe('Kairo Web Shield Engine (iOS & In-App Study Browser)', () => {
     const js = buildWebShieldInjectedScript(baseShortForm, baseStudyMode);
     expect(js).toContain('3blue1brown');
     expect(js).toContain('kairo-study-overlay');
+    // Must never attach a MutationObserver that mutates style.textContent (causes infinite microtask freeze)
+    expect(js).not.toContain('MutationObserver');
+    expect(js).toContain('existing.textContent !== desiredCss');
+    expect(typeof new Function(js)).toBe('function');
   });
 });
