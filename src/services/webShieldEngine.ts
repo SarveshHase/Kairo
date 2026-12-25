@@ -23,10 +23,9 @@ export const FOCUS_BROWSER_SITES: FocusBrowserSite[] = [
     id: 'instagram',
     label: 'Instagram',
     hostHint: 'instagram.com',
-    getStartUrl: (shortForm) =>
-      shortForm.instagramReels
-        ? 'https://www.instagram.com/direct/inbox/'
-        : 'https://www.instagram.com/',
+    // Always open Instagram home/login cleanly so logged-out & logged-in sessions both work reliably;
+    // Reels & Explore links/routes are hidden and redirected back here.
+    getStartUrl: () => 'https://www.instagram.com/',
   },
   {
     id: 'reddit',
@@ -93,7 +92,7 @@ export function evaluateWebShieldUrl(
       return {
         blocked: true,
         reason: 'Instagram Reels',
-        redirectUrl: 'https://www.instagram.com/direct/inbox/',
+        redirectUrl: 'https://www.instagram.com/',
       };
     }
   }
@@ -130,7 +129,8 @@ export function evaluateWebShieldUrl(
 
 /**
  * Generates targeted CSS rules hiding short-form shelves, Reels/Shorts tabs,
- * comments, recommendations, and distraction feeds across mobile & desktop web.
+ * miniplayer (when Study Mode blocks a channel), comments, recommendations,
+ * and distraction feeds across mobile & desktop web.
  */
 export function buildWebShieldCss(
   shortForm: ShortFormRules,
@@ -150,6 +150,17 @@ export function buildWebShieldCss(
       ytd-guide-entry-renderer:has(a[title="Shorts"]),
       ytd-mini-guide-entry-renderer:has(a[title="Shorts"]),
       a[href^="/shorts"] {
+        display: none !important;
+      }
+    `);
+  }
+
+  if (studyMode.enabled) {
+    rules.push(`
+      ytm-miniplayer,
+      ytd-miniplayer,
+      .miniplayer,
+      .watch-while-miniplayer {
         display: none !important;
       }
     `);
@@ -218,6 +229,9 @@ export function buildWebShieldInjectedScript(
 
   var CFG = ${configJson};
   var lastNotifyMs = 0;
+  var watchStartedMs = 0;
+  var lastWatchUrl = '';
+  var lastYoutubeAllowed = false;
 
   function notifyBlocked(reason) {
     var now = Date.now();
@@ -228,6 +242,16 @@ export function buildWebShieldInjectedScript(
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'kairo_blocked', reason: reason }));
       }
     } catch (e) {}
+  }
+
+  function killAllMediaPlayback() {
+    var media = document.querySelectorAll('video, audio');
+    for (var i = 0; i < media.length; i++) {
+      try {
+        media[i].muted = true;
+        media[i].pause();
+      } catch (e) {}
+    }
   }
 
   function applyStyle() {
@@ -246,10 +270,7 @@ export function buildWebShieldInjectedScript(
   }
 
   function showStudyOverlay(title, subtitle, actionLabel, actionUrl) {
-    var videos = document.querySelectorAll('video');
-    for (var i = 0; i < videos.length; i++) {
-      try { videos[i].pause(); } catch (e) {}
-    }
+    killAllMediaPlayback();
 
     var el = document.getElementById('kairo-study-overlay');
     if (!el) {
@@ -270,8 +291,9 @@ export function buildWebShieldInjectedScript(
     var btn = document.getElementById('kairo-study-action');
     if (btn) {
       btn.onclick = function() {
+        killAllMediaPlayback();
         removeStudyOverlay();
-        window.location.href = actionUrl;
+        window.location.replace(actionUrl);
       };
     }
   }
@@ -299,51 +321,83 @@ export function buildWebShieldInjectedScript(
     applyStyle();
     var host = (window.location.hostname || '').toLowerCase();
     var path = (window.location.pathname || '').toLowerCase();
+    var fullUrl = window.location.href || '';
 
     if (host.indexOf('youtube.com') !== -1) {
       if ((CFG.shortForm.youtubeShorts || CFG.studyMode.enabled) && path.indexOf('/shorts') === 0) {
+        killAllMediaPlayback();
         notifyBlocked('YouTube Shorts');
         window.location.replace('https://m.youtube.com/results?search_query=');
         return;
       }
 
       if (CFG.studyMode.enabled && CFG.studyMode.blockHomeFeed && (path === '/' || path === '')) {
+        killAllMediaPlayback();
         window.location.replace('https://m.youtube.com/results?search_query=');
         return;
       }
 
       if (CFG.studyMode.enabled && path.indexOf('/watch') === 0) {
+        if (lastWatchUrl !== fullUrl) {
+          lastWatchUrl = fullUrl;
+          watchStartedMs = Date.now();
+          lastYoutubeAllowed = false;
+        }
+
         var channel = extractYoutubeChannel();
+        var wl = CFG.studyMode.whitelistedChannels || [];
+        var allowed = false;
         if (channel) {
           var lowerCh = channel.toLowerCase();
-          var allowed = false;
-          var wl = CFG.studyMode.whitelistedChannels || [];
           for (var j = 0; j < wl.length; j++) {
             if (lowerCh.indexOf(wl[j]) !== -1 || wl[j].indexOf(lowerCh) !== -1) {
               allowed = true;
               break;
             }
           }
-          if (!allowed) {
-            notifyBlocked('YouTube Study Mode (' + channel + ')');
-            showStudyOverlay(
-              'Channel paused',
-              '"' + channel + '" is not in your YouTube Study Mode whitelist.',
-              'Search study videos',
-              'https://m.youtube.com/results?search_query='
-            );
-            return;
-          }
         }
+
+        if (allowed) {
+          lastYoutubeAllowed = true;
+          removeStudyOverlay();
+          return;
+        }
+
+        // Fail closed: block immediately once a non-whitelisted channel is identified,
+        // or after 1600ms if no whitelisted channel matched.
+        if (channel || (Date.now() - watchStartedMs >= 1600)) {
+          lastYoutubeAllowed = false;
+          notifyBlocked(channel ? 'YouTube Study Mode (' + channel + ')' : 'YouTube Study Mode');
+          showStudyOverlay(
+            'Channel paused',
+            channel
+              ? '"' + channel + '" is not in your YouTube Study Mode whitelist.'
+              : 'Only whitelisted educational channels are allowed in Study Mode.',
+            'Search study videos',
+            'https://m.youtube.com/results?search_query='
+          );
+          return;
+        }
+        // Keep video paused while verifying channel
+        killAllMediaPlayback();
+        return;
       }
+
+      // Not on /watch: ensure no lingering non-whitelisted miniplayer keeps playing audio
+      if (CFG.studyMode.enabled && !lastYoutubeAllowed) {
+        killAllMediaPlayback();
+      }
+      lastWatchUrl = '';
+      watchStartedMs = 0;
       removeStudyOverlay();
       return;
     }
 
     if (host.indexOf('instagram.com') !== -1 && CFG.shortForm.instagramReels) {
       if (path.indexOf('/reels') === 0 || path.indexOf('/reel/') === 0 || path.indexOf('/explore') === 0) {
+        killAllMediaPlayback();
         notifyBlocked('Instagram Reels');
-        window.location.replace('https://www.instagram.com/direct/inbox/');
+        window.location.replace('https://www.instagram.com/');
         return;
       }
     }
@@ -379,7 +433,7 @@ export function buildWebShieldInjectedScript(
   }
 
   enforceRules();
-  var interval = setInterval(enforceRules, 650);
+  var interval = setInterval(enforceRules, 550);
   var observer = new MutationObserver(function() {
     applyStyle();
   });

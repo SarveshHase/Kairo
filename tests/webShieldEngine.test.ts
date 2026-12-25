@@ -45,14 +45,14 @@ describe('Kairo Web Shield Engine (iOS & In-App Study Browser)', () => {
     expect(watchRes.blocked).toBe(false);
   });
 
-  test('blocks Instagram Reels & Explore while keeping DMs and Profiles allowed', () => {
+  test('blocks Instagram Reels & Explore while keeping Home and DMs allowed', () => {
     const reelsRes = evaluateWebShieldUrl(
       'https://www.instagram.com/reels/Cx1234/',
       baseShortForm,
       baseStudyMode
     );
     expect(reelsRes.blocked).toBe(true);
-    expect(reelsRes.redirectUrl).toBe('https://www.instagram.com/direct/inbox/');
+    expect(reelsRes.redirectUrl).toBe('https://www.instagram.com/');
 
     const dmRes = evaluateWebShieldUrl(
       'https://www.instagram.com/direct/inbox/',

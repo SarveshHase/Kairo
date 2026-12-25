@@ -5,6 +5,10 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -151,10 +155,11 @@ class KairoAccessibilityService : AccessibilityService() {
           if (confidentBlocked) {
             lastYoutubeAllowed = false
             pendingMiniplayerKill = true
+            pauseYoutubeAudioPlayback()
             if (now - lastStudyRedirectMs >= 1400L) {
               lastStudyRedirectMs = now
               recordShortBlockedDebounced(now)
-              // Collapse watch page, then immediately kill miniplayer on the next window update
+              // Pause playback immediately, collapse watch page, and kill miniplayer on next event
               performGlobalAction(GLOBAL_ACTION_BACK)
               if (now - lastBlockOverlayMs >= 1800L) {
                 lastBlockOverlayMs = now
@@ -175,7 +180,8 @@ class KairoAccessibilityService : AccessibilityService() {
 
         // 3c. Kill miniplayer ONLY when a non-whitelisted video was collapsed/minimized
         if ((pendingMiniplayerKill || !lastYoutubeAllowed) && isYoutubeMiniplayerVisible(root)) {
-          if (now - lastMiniplayerActionMs >= 900L) {
+          pauseYoutubeAudioPlayback()
+          if (now - lastMiniplayerActionMs >= 650L) {
             lastMiniplayerActionMs = now
             val closed = closeYoutubeMiniplayerIfVisible(root)
             if (closed) {
@@ -483,37 +489,115 @@ class KairoAccessibilityService : AccessibilityService() {
     return false
   }
 
+  private fun pauseYoutubeAudioPlayback() {
+    try {
+      val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+          .setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build()
+          )
+          .build()
+        am.requestAudioFocus(req)
+        am.abandonAudioFocusRequest(req)
+      } else {
+        @Suppress("DEPRECATION")
+        am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+      }
+    } catch (_: Exception) {
+    }
+  }
+
   private fun isYoutubeMiniplayerVisible(root: AccessibilityNodeInfo): Boolean {
     val miniIds = listOf(
       "com.google.android.youtube:id/floaty_bar_root",
+      "com.google.android.youtube:id/floaty_bar_controls",
       "com.google.android.youtube:id/miniplayer_container",
+      "com.google.android.youtube:id/modern_miniplayer_container",
+      "com.google.android.youtube:id/miniplayer_bar",
       "com.google.android.youtube:id/floaty_close_button",
       "com.google.android.youtube:id/miniplayer_close_button",
       "com.google.android.youtube:id/modern_miniplayer_close",
+      "com.google.android.youtube:id/modern_miniplayer_close_button",
+      "com.google.android.youtube:id/miniplayer_play_pause_replay_button",
       "com.google.android.youtube:id/watch_while_time_bar_view"
     )
     if (miniIds.any { id -> root.findAccessibilityNodeInfosByViewId(id)?.any { it.isVisibleToUser } == true }) {
       return true
     }
-    return findNodeContainingTextOrDesc(
-      root,
-      listOf("close miniplayer", "expand miniplayer", "close player", "miniplayer")
-    ) != null
+    if (
+      findNodeContainingTextOrDesc(
+        root,
+        listOf("close miniplayer", "expand miniplayer", "close player", "dismiss miniplayer", "miniplayer")
+      ) != null
+    ) {
+      return true
+    }
+    // Modern floating YouTube miniplayer renders a bottom-band Play/Pause + Close button pair
+    return findNodeInBottomBandByDesc(root, setOf("pause video", "play video", "expand")) != null &&
+      findNodeInBottomBandByDesc(root, setOf("close", "dismiss")) != null
   }
 
   private fun closeYoutubeMiniplayerIfVisible(root: AccessibilityNodeInfo): Boolean {
     val closeIds = listOf(
       "com.google.android.youtube:id/floaty_close_button",
       "com.google.android.youtube:id/miniplayer_close_button",
-      "com.google.android.youtube:id/modern_miniplayer_close"
+      "com.google.android.youtube:id/modern_miniplayer_close",
+      "com.google.android.youtube:id/modern_miniplayer_close_button",
+      "com.google.android.youtube:id/miniplayer_dismiss_button"
     )
     for (id in closeIds) {
       val btn = root.findAccessibilityNodeInfosByViewId(id)?.firstOrNull { it.isVisibleToUser }
       if (btn != null && clickNodeOrClickableParent(btn)) return true
     }
-    val byDesc = findNodeContainingTextOrDesc(root, listOf("close miniplayer", "close player"))
+    val byDesc = findNodeContainingTextOrDesc(
+      root,
+      listOf("close miniplayer", "close player", "dismiss miniplayer")
+    )
     if (byDesc != null && clickNodeOrClickableParent(byDesc)) return true
+
+    // Modern YouTube floating miniplayer uses plain "Close" / "Dismiss" inside the bottom band
+    val bottomClose = findNodeInBottomBandByDesc(root, setOf("close", "dismiss"))
+    if (bottomClose != null && clickNodeOrClickableParent(bottomClose)) return true
+
+    // Fallback: tap Pause in the bottom miniplayer bar so playback stops even if Close moved
+    val bottomPause = findNodeInBottomBandByDesc(root, setOf("pause video", "pause"))
+    if (bottomPause != null) {
+      clickNodeOrClickableParent(bottomPause)
+    }
     return false
+  }
+
+  private fun findNodeInBottomBandByDesc(
+    root: AccessibilityNodeInfo,
+    exactLabels: Set<String>
+  ): AccessibilityNodeInfo? {
+    val minTop = (screenHeightPx() * 0.56f).toInt()
+    val queue = ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(root)
+    var visited = 0
+    val rect = Rect()
+    while (queue.isNotEmpty() && visited < 450) {
+      val node = queue.removeFirst()
+      visited++
+      if (node.isVisibleToUser) {
+        val desc = node.contentDescription?.toString()?.trim()?.lowercase() ?: ""
+        val text = node.text?.toString()?.trim()?.lowercase() ?: ""
+        if (exactLabels.contains(desc) || exactLabels.contains(text)) {
+          node.getBoundsInScreen(rect)
+          if (rect.top >= minTop && rect.width() > 0 && rect.height() > 0) {
+            return node
+          }
+        }
+      }
+      for (i in 0 until node.childCount) {
+        node.getChild(i)?.let { queue.add(it) }
+      }
+    }
+    return null
   }
 
   private fun isYoutubeHomeFeedActive(root: AccessibilityNodeInfo): Boolean {

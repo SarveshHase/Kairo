@@ -217,57 +217,36 @@ export default function BlockerScreen() {
         </Card>
       ) : null}
 
-      {/* System Permissions — Flat Hairline Rows */}
-      <Card style={styles.listCard}>
-        <View style={styles.cardHeadPad}>
-          <SectionHeader
-            title="System permissions"
-            subtitle={
-              isNativeBlockerLinked
-                ? `Connected to ${Platform.OS === 'ios' ? 'iOS Screen Time' : 'Android Shield'}`
-                : 'Install native build to enforce on device'
-            }
-            right={
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Refresh permissions"
-                onPress={async () => {
-                  await refreshPermissions();
-                  await syncNativeUsageStats();
-                }}
-                style={[
-                  styles.iconBtn,
-                  { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
-                ]}>
-                <RefreshCw size={16} color={theme.colors.text} />
-              </Pressable>
-            }
-          />
-        </View>
-
-        {Platform.OS === 'ios' ? (
-          <View style={[styles.iosPermPad, { borderTopColor: theme.colors.border }]}>
-            <PrimaryButton
-              label={
-                permissions.iosFamilyControls
-                  ? 'Screen Time authorized'
-                  : 'Authorize Apple Screen Time'
+      {/* System Permissions — Android only (iOS does not prompt for these permissions) */}
+      {Platform.OS !== 'ios' ? (
+        <Card style={styles.listCard}>
+          <View style={styles.cardHeadPad}>
+            <SectionHeader
+              title="System permissions"
+              subtitle={
+                isNativeBlockerLinked
+                  ? 'Connected to Android Shield'
+                  : 'Install native build to enforce on device'
               }
-              variant={permissions.iosFamilyControls ? 'secondary' : 'primary'}
-              icon={<Smartphone size={16} color={theme.colors.accentText} />}
-              onPress={async () => {
-                await KairoBlocker.requestIOSFamilyControlsAuth();
-                await refreshPermissions();
-              }}
-            />
-            <PrimaryButton
-              label="Select iOS apps"
-              variant="secondary"
-              onPress={() => KairoBlocker.presentIOSAppPicker()}
+              right={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh permissions"
+                  onPress={async () => {
+                    await refreshPermissions();
+                    await syncNativeUsageStats();
+                  }}
+                  style={[
+                    styles.iconBtn,
+                    { backgroundColor: theme.colors.surfaceElevated, borderColor: theme.colors.border },
+                  ]}>
+                  <RefreshCw size={16} color={theme.colors.text} />
+                </Pressable>
+              }
             />
           </View>
-        ) : (
-          [
+
+          {[
             {
               label: 'Usage access',
               desc: 'Blocks apps, daily limits & schedules (UPI-safe — no Accessibility needed)',
@@ -322,9 +301,9 @@ export default function BlockerScreen() {
                 <Text style={[styles.grantLink, { color: theme.colors.accent }]}>Grant</Text>
               )}
             </Pressable>
-          ))
-        )}
-      </Card>
+          ))}
+        </Card>
+      ) : null}
 
       {/* Apps & Daily Limits */}
       <Card style={styles.listCard}>
@@ -930,11 +909,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iosPermPad: {
-    padding: SPACE.lg,
-    borderTopWidth: 1,
-    gap: SPACE.sm,
   },
   permRow: {
     flexDirection: 'row',

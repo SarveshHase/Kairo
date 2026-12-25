@@ -173,7 +173,7 @@
 
     if (host.includes('instagram.com') && sf.instagramReels) {
       if (path.startsWith('/reels') || path.startsWith('/reel/') || path.startsWith('/explore')) {
-        window.location.replace('https://www.instagram.com/direct/inbox/');
+        window.location.replace('https://www.instagram.com/');
         return;
       }
     }
