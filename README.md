@@ -1,8 +1,66 @@
 # Kairo — Open-Source Focus Timer, App Blocker & Anti-Doomscroll Shield
 
-**Kairo** (from Greek *Kairos* — meaningful, intentional time) is a 100% free, open-source, cross-platform digital wellbeing app for **Android** and **iOS**.
+**Kairo** (from Greek *Kairos* — meaningful, intentional time) is a 100% free, open-source, privacy-first digital wellbeing app for **Android** and **iOS**.
 
-Every feature normally locked behind subscriptions — **Strict Mode (no-loophole lock), Shorts & Reels blocking, YouTube Study Mode, Mindful Pause, unlimited Smart Schedules, Sleep Mode, offline Focus Soundscapes, and all Themes** — is free forever, local-first, and ad-free.
+Every feature normally locked behind subscriptions — **Strict Mode (no-loophole lock), Shorts & Reels blocking, YouTube Study Mode, Distraction-Free Focus Browser, Mindful Pause, unlimited Smart Schedules, Sleep Mode, Blocked App Alert Audio, offline Focus Soundscapes, and all 6 Themes** — is free forever, 100% on-device, zero-tracker, and free of Firebase / Google Play Services.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/01-today.png" alt="Today Dashboard" width="240" /><br />
+      <b>1. Today Dashboard</b><br />
+      <sub>Focus score, daily goal & live shields</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/02-focus-timer.png" alt="Focus Timer" width="240" /><br />
+      <b>2. Focus Timer</b><br />
+      <sub>Pomodoro, custom timer & stopwatch</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/03-apps-and-limits.png" alt="Apps & Daily Limits" width="240" /><br />
+      <b>3. Apps &amp; Daily Limits</b><br />
+      <sub>Per-app blocks, daily caps &amp; pause</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/04-short-form-blocker.png" alt="Short-Form Feed Blocker" width="240" /><br />
+      <b>4. Short-Form Shield &amp; Browser</b><br />
+      <sub>Shorts, Reels, TikTok, Reddit &amp; X</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/05-mindful-pause-strict-mode.png" alt="Mindful Pause & Strict Mode" width="240" /><br />
+      <b>5. Mindful Pause &amp; Strict Mode</b><br />
+      <sub>Breathing gate &amp; anti-uninstall lock</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/06-sounds-and-alerts.png" alt="Blocked App Alerts & Sounds" width="240" /><br />
+      <b>6. Alerts &amp; Focus Sounds</b><br />
+      <sub>Meme/custom alerts &amp; ambient loops</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/07-schedules-sleep-mode.png" alt="Sleep Mode & Smart Schedules" width="240" /><br />
+      <b>7. Schedules &amp; Sleep Mode</b><br />
+      <sub>Bedtime locks &amp; recurring blocks</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/08-insights.png" alt="Local Usage Insights" width="240" /><br />
+      <b>8. Local Insights</b><br />
+      <sub>7-day focus vs. screen time &amp; JSON export</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/09-settings-themes.png" alt="Themes & Settings" width="240" /><br />
+      <b>9. Themes &amp; Settings</b><br />
+      <sub>6 unlocked palettes synced to overlays</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -10,19 +68,21 @@ Every feature normally locked behind subscriptions — **Strict Mode (no-loophol
 
 | Feature | Android | iOS |
 |---|---|---|
-| **Focus Studio** (Pomodoro, Custom Timer, Stopwatch, Unlimited Sessions, Tags) | Full | Full |
-| **Offline Focus Soundscapes** (Rain, Brown Noise, White Noise, Forest Wind, Alpha 10 Hz) | Full (`expo-audio` local synth) | Full (`expo-audio` local synth) |
-| **App Blocker & Daily Limits** | Full (`AccessibilityService` + `UsageStatsManager`) | Full (`FamilyControls` + `ManagedSettings`) |
-| **Short-Form Feed Blocker** (YouTube Shorts, Instagram Reels, TikTok, Spotlight) | Native in-app (`AccessibilityService`) | Safari Web Extension + full-app shield |
-| **YouTube Study Mode** (Block Home/Shorts/Comments + Channel Whitelist) | Native in-app | Safari Web Extension |
+| **Focus Timer** (Pomodoro, Custom Timer, Stopwatch, Reboot-Persistent, Session Tags) | Full | Full |
+| **App Blocker & Daily Limits** | UPI-Safe `UsageStatsManager` (no Accessibility needed) | `FamilyControls` + `ManagedSettings` |
+| **Short-Form Feed Blocker** (YouTube Shorts, Instagram Reels, TikTok, Spotlight, Reddit, X) | Scoped `AccessibilityService` + Native Focus Browser | Built-in Focus Browser + Safari Web Extension |
+| **YouTube Study Mode** (Channel Whitelist, Block Home/Shorts/Comments/Recommendations & Miniplayer) | Native in-app + Focus Browser | Built-in Focus Browser + Safari Web Extension |
+| **Distraction-Free Focus Browser** (Full-screen mode, search bar, live CSS/JS feed filters) | Native `WebView` Activity | In-app `WKWebView` |
 | **Strict Mode (No-Loophole Lock)** (Anti-uninstall, block settings tampering) | `DeviceAdminReceiver` + `AccessibilityService` | `ManagedSettings` (`denyAppRemoval`) |
-| **Mindful Pause Overlay** (Breathing countdown + reflection prompt) | System Overlay (`SYSTEM_ALERT_WINDOW`) | Custom `ShieldConfiguration` + In-App |
-| **Smart Schedules & Sleep Mode** (Recurring rules + Auto Amber Night Theme) | Full | Full (`DeviceActivityMonitor`) |
-| **Themes** (Obsidian AMOLED, Midnight Indigo, Matcha Calm, Dawn Paper, Amber Night) | All 5 Free | All 5 Free |
-| **Analytics & Open Data Export** (7-day charts, focus score, streaks, JSON export) | 100% Local | 100% Local |
+| **Mindful Pause Overlay** (Breathing countdown + reflection prompt) | System Overlay (`SYSTEM_ALERT_WINDOW`) | In-App Mindful Pause + Shield |
+| **Blocked App Alert Audio & Offline Focus Soundscapes** (Meme alerts, custom MP3/WAV/M4A upload, Rain, Ocean, Forest, Brown Noise, Alpha 10 Hz) | Native looping alert audio + `expo-audio` | `expo-audio` |
+| **Smart Schedules & Sleep Mode** (Recurring blocks + Auto Amber Night Theme) | Full (reboot-persistent) | Full (`DeviceActivityMonitor`) |
+| **Themes** (Ember Carbon, Kairo Deep, Nordic Slate, Pine Ink, Paper Daylight, Amber Night) | All 6 Free (synced to native overlays) | All 6 Free |
+| **Analytics & Open Data Export** (7-day charts, focus score, streaks, JSON export) | 100% Local SQLite | 100% Local SQLite |
+| **100% FOSS & Privacy-First** (Zero Firebase, zero Google Play Services, zero trackers) | Native `AlarmManager` + `NotificationManager` | Native `UNUserNotificationCenter` |
 
-> **Why is iOS Shorts/Reels blocking handled via Safari Extension?**
-> Apple's iOS sandbox prohibits third-party apps from inspecting UI elements inside other native apps (a platform restriction shared by every iOS blocker). Kairo combines Apple's native Screen Time API (`FamilyControls`/`ManagedSettings`/`DeviceActivity`) for app-level shields & schedules with a bundled Safari Web Extension (`modules/kairo-blocker/ios/Extensions/SafariShortsBlocker`) for mobile web Shorts/Reels blocking.
+> **Why is iOS Shorts/Reels blocking handled via Focus Browser & Safari Extension?**
+> Apple's iOS sandbox prohibits third-party apps from inspecting UI elements inside other native apps (a platform restriction shared by every iOS blocker). Kairo pairs Apple's Screen Time API (`FamilyControls`/`ManagedSettings`/`DeviceActivity`) with a built-in distraction-free Focus Browser and a bundled Safari Web Extension (`modules/kairo-blocker/ios/SafariExtension/`).
 
 ---
 
@@ -31,25 +91,29 @@ Every feature normally locked behind subscriptions — **Strict Mode (no-loophol
 ```
 .
 ├── src/
-│   ├── app/                    # Expo Router screens
-│   │   ├── _layout.tsx         # Root Theme + Store hydration + Navigation
-│   │   ├── settings.tsx        # Theme Gallery, Daily Goal, Reset/About modal
+│   ├── app/                      # Expo Router screens
+│   │   ├── _layout.tsx           # Root Theme + Store hydration + Navigation
+│   │   ├── settings.tsx          # Themes, Daily Focus Target, Witty Nudges, Shield Controls
+│   │   ├── browser.tsx           # Cross-platform Focus Browser (iOS/Web)
 │   │   └── (tabs)/
-│   │       ├── index.tsx       # Today Dashboard (Focus Score, Streak, Quick Block)
-│   │       ├── focus.tsx       # Focus Studio (Pomodoro/Timer/Stopwatch + Sound Mixer)
-│   │       ├── blocker.tsx     # App Limits, Shorts/Reels Shield, YT Study Mode, Strict Mode
-│   │       ├── schedules.tsx   # Smart Schedules & Sleep Mode
-│   │       └── analytics.tsx   # 7-Day SVG Charts, Breakdown, JSON Export
-│   ├── components/             # Reusable UI, ProgressRing, MindfulPauseModal, SoundMixerModal
-│   ├── services/               # Rules Engine, SQLite/Web Storage, Offline Ambient Audio Synth
-│   ├── store/                  # Zustand state + auto persistence + native rule sync
-│   └── theme/                  # 5 free themes + automatic Sleep Mode Amber theme
-├── modules/kairo-blocker/      # Local Expo Native Module (Kotlin + Swift)
-│   ├── app.plugin.js           # Expo Config Plugin (AndroidManifest, XML, iOS App Groups)
-│   ├── src/index.ts            # Strongly typed JS bridge with graceful preview fallback
-│   ├── android/                # Kotlin AccessibilityService, Overlay, UsageStats, DeviceAdmin
-│   └── ios/                    # Swift FamilyControls/ManagedSettings + iOS Extensions
-└── tests/                      # Bun unit tests for core domain & scheduling logic
+│   │       ├── index.tsx         # Today Dashboard (Focus Score, Protections, App Limits)
+│   │       ├── focus.tsx         # Focus Timer (Pomodoro/Timer/Stopwatch + Sound Controls)
+│   │       ├── blocker.tsx       # App Limits, Short-Form Feeds, YT Study Mode, Mindful Pause, Strict Mode
+│   │       ├── sounds.tsx        # Blocked App Alert Audio (Meme + Custom) & Focus Soundscapes
+│   │       ├── schedules.tsx     # Sleep Mode & Recurring Smart Schedules
+│   │       └── analytics.tsx     # 7-Day Focus vs. Screen Time Charts, Streaks & JSON Export
+│   ├── components/               # Reusable UI, ProgressRing, MindfulPauseModal, SoundMixerModal
+│   ├── services/                 # Rules Engine, Web Shield Engine, SQLite Storage, Audio & Notifications
+│   ├── store/                    # Zustand state + auto persistence + native shield sync
+│   └── theme/                    # 6 free themes (Ember Carbon default) + Sleep Mode Amber theme
+├── modules/kairo-blocker/        # Local Expo Native Module (Kotlin + Swift, 100% FOSS)
+│   ├── app.plugin.js             # Expo Config Plugin (AndroidManifest, XML, raw audio, iOS App Groups)
+│   ├── src/index.ts              # Typed JS bridge with graceful fallback
+│   ├── android/                  # UsageStats Monitor, Scoped Accessibility, Overlay, Focus Browser, Local Notifications, DeviceAdmin
+│   └── ios/                      # Swift FamilyControls/ManagedSettings, UNUserNotificationCenter & Safari Extension
+├── fastlane/metadata/android/    # F-Droid & IzzyOnDroid store listing metadata & screenshots
+├── docs/fdroid/                  # Ready-to-submit F-Droid build recipe (app.kairo.focus.yml)
+└── tests/                        # Bun unit tests for rules engine & web shield engine
 ```
 
 ---
@@ -58,46 +122,32 @@ Every feature normally locked behind subscriptions — **Strict Mode (no-loophol
 
 ### Prerequisites
 - [Bun](https://bun.sh) (or Node.js 22+)
-- For **Android native builds**: Android SDK (`ANDROID_HOME`) + JDK 17/21, or **EAS Build**
-- For **iOS native builds**: macOS with Xcode 16+, or **EAS Build**
+- For **Android native builds**: Android SDK (`ANDROID_HOME`) + JDK 21 (or GitHub Actions)
+- For **iOS native builds**: macOS with Xcode 16+ (or GitHub Actions)
 
-### 1. Install & Preview UI Immediately (Web)
+### 1. Install & Preview UI (Web)
 ```bash
 bun install
 bun run web
 ```
 
-### 2. Run Development Build (Android / iOS)
-Because Kairo includes custom native OS-blocking modules (`modules/kairo-blocker`), run it as an **Expo Development Build** (not Expo Go):
-
+### 2. Build Android APK Locally
 ```bash
-# Generate native android/ and ios/ projects via Expo CNG
-bunx expo prebuild
+# Generate native android/ project via Expo CNG
+bunx expo prebuild --platform android --clean
 
-# Build & run on connected Android device/emulator
+# Build & install on connected Android device/emulator
 bun run android
-
-# Build & run on iOS (requires macOS + Xcode)
-bun run ios
 ```
 
-### 3. Cloud Builds from Linux (EAS Build)
-```bash
-bunx eas-cli build --platform android --profile development
-bunx eas-cli build --platform ios --profile development
-```
+### 3. Automated Cloud Builds (GitHub Actions)
+- **Every push to `main`** builds a release APK in `.github/workflows/android-apk.yml`.
+- **Every `v*` git tag** (e.g. `v1.0.0`) builds a universal signed APK (`arm64-v8a` + `armeabi-v7a`) and publishes a GitHub Release via `.github/workflows/release-apk.yml`.
 
-### 4. Enabling Apple Family Controls Entitlement (iOS Production)
-1. Request the `Family Controls (Distribution)` entitlement from Apple Developer Portal for bundle ID `app.kairo.focus`.
-2. Set `KAIRO_ENABLE_FAMILY_CONTROLS=1` before running `expo prebuild` or EAS Build so `modules/kairo-blocker/app.plugin.js` adds `com.apple.developer.family-controls` to the entitlements plist.
-3. Attach the Swift extension templates in `modules/kairo-blocker/ios/Extensions/` to your Xcode extension targets sharing App Group `group.app.kairo.focus`.
-
----
-
-## Verification Commands
+### 4. Verification Commands
 ```bash
 bun run typecheck   # TypeScript strict check
-bun test            # Domain & rules engine unit tests
+bun test            # Rules & Web Shield unit tests
 bun run lint        # Expo ESLint check
 ```
 

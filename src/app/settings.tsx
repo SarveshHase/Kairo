@@ -19,7 +19,6 @@ import {
 } from '@/components/ui';
 import { hapticSelection } from '@/services/haptics';
 import { formatMinutesToHours } from '@/services/rulesEngine';
-import { sendTestWittyNudge } from '@/services/wittyNotifications';
 import { useKairoStore } from '@/store/useKairoStore';
 import { useKairoTheme } from '@/theme/ThemeProvider';
 import { RADIUS, SPACE, THEME_LIST } from '@/theme/themes';
@@ -91,16 +90,6 @@ export default function SettingsScreen() {
             />
           ))}
         </View>
-
-        <PrimaryButton
-          label="Send test nudge"
-          variant="secondary"
-          icon={<BellRing size={16} color={theme.colors.text} />}
-          onPress={async () => {
-            const msg = await sendTestWittyNudge(wittyNudges.tone);
-            showNotice(`Scheduled in 2s:\n"${msg.title}"\n${msg.body}`);
-          }}
-        />
       </Card>
 
       {/* Theme Gallery — flat hairline rows */}

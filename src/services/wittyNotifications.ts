@@ -88,11 +88,6 @@ const NUDGE_BANK: Record<NudgeTone, WittyMessage[]> = {
   ],
 };
 
-export function pickRandomNudge(tone: NudgeTone): WittyMessage {
-  const list = NUDGE_BANK[tone] ?? NUDGE_BANK.playful;
-  return list[Math.floor(Math.random() * list.length)];
-}
-
 export async function syncWittyNudgeSchedules(config: WittyNudgesConfig): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
@@ -118,18 +113,4 @@ export async function syncWittyNudgeSchedules(config: WittyNudgesConfig): Promis
   }
 
   return true;
-}
-
-export async function sendTestWittyNudge(tone: NudgeTone): Promise<WittyMessage> {
-  const msg = pickRandomNudge(tone);
-  if (Platform.OS === 'web') return msg;
-
-  await ensureNotificationPermission();
-  await KairoBlocker.scheduleLocalNotification(
-    'kairo_witty_test',
-    msg.title,
-    msg.body,
-    Date.now() + 2000
-  );
-  return msg;
 }
