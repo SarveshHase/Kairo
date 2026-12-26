@@ -13,11 +13,11 @@ import type { BlockAlertSoundId, SoundTrackId, SoundTrackState } from '@/types/k
  * Genuine offline ambient Focus Soundscapes (layered background audio for deep work).
  */
 const SOUND_SOURCES: Record<SoundTrackId, AudioSource> = {
-  rain: require('../../assets/sounds/rain.wav'),
-  forest: require('../../assets/sounds/forest_wind.wav'),
-  whiteNoise: require('../../assets/sounds/white_noise.wav'),
-  brownNoise: require('../../assets/sounds/brown_noise.wav'),
-  binauralAlpha: require('../../assets/sounds/binaural_alpha.wav'),
+  rain: require('../../assets/sounds/rain.mp3'),
+  forest: require('../../assets/sounds/forest_wind.mp3'),
+  whiteNoise: require('../../assets/sounds/white_noise.mp3'),
+  brownNoise: require('../../assets/sounds/brown_noise.mp3'),
+  binauralAlpha: require('../../assets/sounds/binaural_alpha.mp3'),
 };
 
 /**
@@ -29,7 +29,7 @@ const BLOCK_ALERT_SOURCES: Record<BlockAlertSoundId, AudioSource> = {
   emotionalDamage: require('../../assets/sounds/meme_emotional_damage.mp3'),
   bonkFocus: require('../../assets/sounds/meme_bonk_jail.mp3'),
   missionFailed: require('../../assets/sounds/meme_mission_failed.mp3'),
-  roast: require('../../assets/sounds/roast.wav'),
+  roast: require('../../assets/sounds/roast.mp3'),
 };
 
 export type PreviewAudioId = BlockAlertSoundId | 'custom';

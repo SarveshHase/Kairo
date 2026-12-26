@@ -1,6 +1,6 @@
 {
   "name": "kairo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Open-source cross-platform focus timer, app blocker, short-form feed blocker, and digital wellbeing app — all premium features free forever.",
   "license": "MIT",
   "main": "expo-router/entry",

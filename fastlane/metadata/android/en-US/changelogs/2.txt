@@ -1,0 +1,4 @@
+Kairo v1.0.1:
+- Major APK size reduction (~65 MB down to under 30 MB per ABI) with compressed MP3 soundscapes, R8 code & resource shrinking, compressed native libs, and split arm64-v8a / armeabi-v7a builds
+- Removed test nudge button from Settings for production release
+- Added full screenshot showcase and Fastlane metadata for F-Droid and IzzyOnDroid

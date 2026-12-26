@@ -4,6 +4,7 @@ const {
   withAndroidManifest,
   withDangerousMod,
   withEntitlementsPlist,
+  withGradleProperties,
 } = require('expo/config-plugins');
 
 const APP_GROUP_ID = 'group.app.kairo.focus';
@@ -53,15 +54,30 @@ function withKairoAndroidXml(config) {
         fs.copyFileSync(iconSrcPath, path.join(drawableDir, 'kairo_overlay_logo.png'));
       }
 
-      // Bundle Kairo sound assets into Android res/raw/ so KairoOverlayService can play them natively on loop
+      // Bundle ONLY the 6 Blocked App Alert files into Android res/raw/ for KairoOverlayService
+      // (Focus Soundscapes are loaded by expo-audio and should not be duplicated in res/raw/)
+      const nativeAlertFiles = new Set([
+        'meme_stop_help.mp3',
+        'meme_caught_4k.mp3',
+        'meme_emotional_damage.mp3',
+        'meme_bonk_jail.mp3',
+        'meme_mission_failed.mp3',
+        'roast.mp3',
+      ]);
       const soundsSrcDir = path.join(modConfig.modRequest.projectRoot, 'assets', 'sounds');
       if (fs.existsSync(soundsSrcDir)) {
         for (const filename of fs.readdirSync(soundsSrcDir)) {
-          if (!filename.endsWith('.mp3') && !filename.endsWith('.wav')) continue;
+          if (!nativeAlertFiles.has(filename)) continue;
           const safeRawName = `kairo_sound_${filename.toLowerCase().replace(/[^a-z0-9_.]/g, '_')}`;
           fs.copyFileSync(path.join(soundsSrcDir, filename), path.join(rawDir, safeRawName));
         }
       }
+
+      // Preserve dynamically-looked-up raw audio & overlay logo when R8 resource shrinking runs
+      fs.writeFileSync(
+        path.join(rawDir, 'keep.xml'),
+        `<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools"\n    tools:keep="@raw/kairo_sound_*,@drawable/kairo_overlay_logo" />\n`
+      );
 
       fs.writeFileSync(
         path.join(xmlDir, 'kairo_accessibility_service_config.xml'),
@@ -267,9 +283,29 @@ function withKairoIosEntitlements(config) {
   });
 }
 
+function withKairoAndroidSizeOptimizations(config) {
+  return withGradleProperties(config, (modConfig) => {
+    const props = [
+      { key: 'android.enableMinifyInReleaseBuilds', value: 'true' },
+      { key: 'android.enableShrinkResourcesInReleaseBuilds', value: 'true' },
+      { key: 'expo.useLegacyPackaging', value: 'true' },
+    ];
+    for (const { key, value } of props) {
+      const existing = modConfig.modResults.find((p) => p.type === 'property' && p.key === key);
+      if (existing) {
+        existing.value = value;
+      } else {
+        modConfig.modResults.push({ type: 'property', key, value });
+      }
+    }
+    return modConfig;
+  });
+}
+
 module.exports = function withKairoBlocker(config) {
   config = withKairoAndroidXml(config);
   config = withKairoAndroidManifest(config);
+  config = withKairoAndroidSizeOptimizations(config);
   config = withKairoIosEntitlements(config);
   return config;
 };

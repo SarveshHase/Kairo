@@ -11,6 +11,7 @@ android {
   defaultConfig {
     minSdkVersion safeExtGet("minSdkVersion", 26)
     targetSdkVersion safeExtGet("targetSdkVersion", 35)
+    consumerProguardFiles 'proguard-rules.pro'
   }
 
   compileOptions {
