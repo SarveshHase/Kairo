@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: GitHub Discussions (Questions & Ideas)
+    url: https://github.com/SarveshHase/Kairo/discussions
+    about: Ask questions, share setups, or discuss roadmap ideas before opening an issue.
+  - name: Kairo F-Droid Repository
+    url: https://sarveshhase.github.io/Kairo/
+    about: Install or update Kairo via F-Droid, Droid-ify, or Neo Store.

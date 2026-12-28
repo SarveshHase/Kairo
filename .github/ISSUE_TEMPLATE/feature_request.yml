@@ -1,0 +1,44 @@
+name: Feature Request
+description: Propose a new feature, blocking rule, theme, or UX improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea that fits Kairo's 100% FOSS, privacy-first philosophy? Share it below!
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What problem does this solve or what workflow would it improve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this feature working.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target platform(s)
+      options:
+        - Both Android & iOS
+        - Android only
+        - iOS only
+        - Web / Docs / CI
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: contributor
+    attributes:
+      label: Contribution interest
+      options:
+        - label: I'd like to help implement this in a Pull Request

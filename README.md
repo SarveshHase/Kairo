@@ -171,5 +171,15 @@ bun test            # Rules & Web Shield unit tests
 bun run lint        # Expo ESLint check
 ```
 
+---
+
+## Contributing
+
+Contributions of all kinds — bug fixes, native Android/iOS improvements, translations, tests, and docs — are welcome!
+
+- Read [CONTRIBUTING.md](./CONTRIBUTING.md) for local setup, architecture notes, and PR checks.
+- Browse open [`good first issue`](https://github.com/SarveshHase/Kairo/labels/good%20first%20issue) tickets or start a conversation in [GitHub Discussions](https://github.com/SarveshHase/Kairo/discussions).
+- Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md) and review [SECURITY.md](./SECURITY.md) for vulnerability reports.
+
 ## License
 Released under the **MIT License**. See [LICENSE](./LICENSE).
