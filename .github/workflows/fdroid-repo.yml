@@ -1,0 +1,289 @@
+name: Publish F-Droid Repo (GitHub Pages)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag to publish (leave empty for latest release)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: fdroid-pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy Kairo F-Droid Repo
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install fdroidserver & qrencode
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fdroidserver apksigner aapt qrencode
+
+      - name: Download release APKs
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p fdroid-work/repo
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --json tagName -q .tagName)
+          fi
+          echo "Downloading APKs for release $TAG..."
+          gh release download "$TAG" --pattern '*.apk' --dir fdroid-work/repo
+          ls -lh fdroid-work/repo
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Configure F-Droid repo metadata & keystore
+        id: config
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, and ANDROID_KEYSTORE_PASSWORD secrets are required."
+            exit 1
+          fi
+
+          mkdir -p fdroid-work/metadata/app.kairo.focus/en-US
+          cp -r fastlane/metadata/android/en-US/* fdroid-work/metadata/app.kairo.focus/en-US/
+          cp assets/images/icon.png fdroid-work/repo-icon.png
+
+          cat > fdroid-work/metadata/app.kairo.focus.yml <<'EOF'
+          Categories:
+            - Time
+            - Productivity
+          License: MIT
+          AuthorName: Sarvesh Hase
+          SourceCode: https://github.com/SarveshHase/Kairo
+          IssueTracker: https://github.com/SarveshHase/Kairo/issues
+          Changelog: https://github.com/SarveshHase/Kairo/releases
+          AutoName: Kairo
+          EOF
+
+          echo "$KEYSTORE_B64" | base64 -d > fdroid-work/keystore.p12
+          chmod 600 fdroid-work/keystore.p12
+
+          python3 - <<'PY'
+          import os, json
+          key_pass = os.environ.get("KEY_PASS") or os.environ["KEYSTORE_PASS"]
+          cfg = {
+              "repo_url": "https://sarveshhase.github.io/Kairo/fdroid/repo",
+              "repo_name": "Kairo F-Droid Repo",
+              "repo_icon": "repo-icon.png",
+              "repo_description": "Official self-hosted F-Droid repository for Kairo — open-source focus timer, app blocker, Shorts/Reels blocker & study browser.",
+              "archive_older": 0,
+              "keystore": "keystore.p12",
+              "repo_keyalias": os.environ["KEY_ALIAS"],
+              "keystorepass": os.environ["KEYSTORE_PASS"],
+              "keypass": key_pass,
+          }
+          with open("fdroid-work/config.yml", "w", encoding="utf-8") as f:
+              for k, v in cfg.items():
+                  f.write(f"{k}: {json.dumps(v)}\n")
+          PY
+          chmod 600 fdroid-work/config.yml
+
+          FP=$(keytool -list -v \
+            -keystore fdroid-work/keystore.p12 \
+            -storepass "$KEYSTORE_PASS" \
+            -alias "$KEY_ALIAS" \
+            | grep -i "SHA256:" | head -n 1 | sed 's/.*SHA256:[[:space:]]*//I' | tr -d ':' | tr '[:lower:]' '[:upper:]')
+
+          if [ -z "$FP" ]; then
+            echo "ERROR: Could not extract SHA-256 fingerprint from keystore."
+            exit 1
+          fi
+          echo "Repo SHA-256 fingerprint: $FP"
+          echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
+
+      - name: Generate signed F-Droid index
+        run: |
+          cd fdroid-work
+          fdroid update --pretty
+          ls -la repo/
+
+      - name: Build GitHub Pages site & QR code
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          REPO_FP: ${{ steps.config.outputs.fingerprint }}
+        run: |
+          mkdir -p site/fdroid
+          cp -r fdroid-work/repo site/fdroid/repo
+          cp assets/images/icon.png site/icon.png
+          touch site/.nojekyll
+
+          FDROID_DEEP_LINK="fdroidrepos://sarveshhase.github.io/Kairo/fdroid/repo?fingerprint=${REPO_FP}"
+          qrencode -t SVG -m 2 -o site/fdroid-qr.svg "$FDROID_DEEP_LINK"
+
+          cat > site/index.html <<HTML
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Kairo — Official F-Droid Repository</title>
+            <link rel="icon" href="icon.png" />
+            <style>
+              :root {
+                --bg: #12120f;
+                --surface: #1c1c18;
+                --border: #34342d;
+                --text: #f5f3ee;
+                --muted: #aaa69c;
+                --accent: #f05a36;
+                --accent-text: #140906;
+              }
+              * { box-sizing: border-box; }
+              body {
+                margin: 0;
+                min-height: 100vh;
+                background: var(--bg);
+                color: var(--text);
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 24px;
+              }
+              .card {
+                width: 100%;
+                max-width: 560px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 20px;
+                padding: 28px;
+              }
+              .head {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                margin-bottom: 18px;
+              }
+              .head img {
+                width: 60px;
+                height: 60px;
+                border-radius: 14px;
+              }
+              h1 { margin: 0; font-size: 24px; }
+              .sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+              .qr {
+                background: #ffffff;
+                border-radius: 14px;
+                padding: 14px;
+                width: 210px;
+                height: 210px;
+                margin: 20px auto;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              }
+              .qr img { width: 100%; height: 100%; }
+              .btn {
+                display: block;
+                width: 100%;
+                text-align: center;
+                padding: 13px 16px;
+                border-radius: 12px;
+                font-weight: 700;
+                text-decoration: none;
+                font-size: 15px;
+                margin-bottom: 10px;
+              }
+              .btn-primary { background: var(--accent); color: var(--accent-text); }
+              .btn-secondary {
+                background: transparent;
+                color: var(--text);
+                border: 1px solid var(--border);
+              }
+              .meta {
+                margin-top: 18px;
+                padding-top: 16px;
+                border-top: 1px solid var(--border);
+                font-size: 12px;
+                color: var(--muted);
+                word-break: break-all;
+                line-height: 1.6;
+              }
+              code {
+                color: var(--text);
+                background: var(--bg);
+                padding: 2px 6px;
+                border-radius: 6px;
+              }
+            </style>
+          </head>
+          <body>
+            <main class="card">
+              <div class="head">
+                <img src="icon.png" alt="Kairo icon" />
+                <div>
+                  <h1>Kairo F-Droid Repo</h1>
+                  <p class="sub">Latest release: ${RELEASE_TAG} &middot; 100% FOSS &middot; MIT Licensed</p>
+                </div>
+              </div>
+
+              <div class="qr">
+                <img src="fdroid-qr.svg" alt="Scan with F-Droid, Droid-ify, or Neo Store" />
+              </div>
+
+              <a class="btn btn-primary" href="${FDROID_DEEP_LINK}">
+                Add to F-Droid / Droid-ify / Neo Store
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/SarveshHase/Kairo/releases/latest">
+                Download Direct APK (GitHub Releases)
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/SarveshHase/Kairo">
+                View Source Code on GitHub
+              </a>
+
+              <div class="meta">
+                <div><strong>Repo URL:</strong> <code>https://sarveshhase.github.io/Kairo/fdroid/repo</code></div>
+                <div style="margin-top:6px;"><strong>SHA-256 Fingerprint:</strong> <code>${REPO_FP}</code></div>
+              </div>
+            </main>
+          </body>
+          </html>
+          HTML
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -rf fdroid-work/keystore.p12 fdroid-work/config.yml
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

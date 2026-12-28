@@ -6,6 +6,26 @@ Every feature normally locked behind subscriptions — **Strict Mode (no-loophol
 
 ---
 
+## Download & Install (Android)
+
+<p>
+  <a href="https://sarveshhase.github.io/Kairo/">
+    <img src="https://img.shields.io/badge/F--Droid-Add%20Official%20Repo-F05A36?style=for-the-badge&logo=fdroid&logoColor=white" alt="Add Kairo F-Droid Repo" />
+  </a>
+  <a href="https://github.com/SarveshHase/Kairo/releases/latest">
+    <img src="https://img.shields.io/badge/GitHub%20Releases-Download%20APK-1C1C18?style=for-the-badge&logo=github&logoColor=white" alt="Download APK from GitHub Releases" />
+  </a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/SarveshHase/Kairo">
+    <img src="https://img.shields.io/badge/Obtainium-Auto--Update-34C77B?style=for-the-badge&logo=android&logoColor=white" alt="Install with Obtainium" />
+  </a>
+</p>
+
+- **F-Droid / Droid-ify / Neo Store (auto-updates):** Open [Kairo F-Droid Repo](https://sarveshhase.github.io/Kairo/) on your phone and tap **Add to F-Droid** (or scan the QR code).
+- **Obtainium (auto-updates from GitHub Releases):** Tap the **Obtainium** badge above or add `https://github.com/SarveshHase/Kairo`.
+- **Direct APK:** Grab `Kairo-v*-arm64-v8a.apk` (most modern phones) or `Kairo-v*-armeabi-v7a.apk` (older 32-bit phones) from [GitHub Releases](https://github.com/SarveshHase/Kairo/releases/latest).
+
+---
+
 ## Screenshots
 
 <table>
