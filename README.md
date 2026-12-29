@@ -18,6 +18,9 @@ Every feature normally locked behind subscriptions — **Strict Mode (no-loophol
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/SarveshHase/Kairo">
     <img src="https://img.shields.io/badge/Obtainium-Auto--Update-34C77B?style=for-the-badge&logo=android&logoColor=white" alt="Install with Obtainium" />
   </a>
+  <a href="https://buymeacoffee.com/sarveshhase">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20Kairo-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=140906" alt="Buy Me a Coffee" />
+  </a>
 </p>
 
 - **F-Droid / Droid-ify / Neo Store (auto-updates):** Open [Kairo F-Droid Repo](https://sarveshhase.github.io/Kairo/) on your phone and tap **Add to F-Droid** (or scan the QR code).
@@ -180,6 +183,12 @@ Contributions of all kinds — bug fixes, native Android/iOS improvements, trans
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) for local setup, architecture notes, and PR checks.
 - Browse open [`good first issue`](https://github.com/SarveshHase/Kairo/labels/good%20first%20issue) tickets or start a conversation in [GitHub Discussions](https://github.com/SarveshHase/Kairo/discussions).
 - Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md) and review [SECURITY.md](./SECURITY.md) for vulnerability reports.
+
+## Support Kairo
+
+Kairo is and will always remain **100% free, open-source, and ad-free**. If it helps you reclaim your focus, you can optionally support ongoing development here:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-sarveshhase-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=140906)](https://buymeacoffee.com/sarveshhase)
 
 ## License
 Released under the **MIT License**. See [LICENSE](./LICENSE).

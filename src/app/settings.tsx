@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   BellRing,
   Check,
+  Coffee,
   Minus,
   Plus,
   RefreshCw,
@@ -226,6 +227,14 @@ export default function SettingsScreen() {
           short-form feed shields, YouTube Study Mode, schedules, themes, and offline soundscapes
           stay free forever.
         </Text>
+        <PrimaryButton
+          label="Support Kairo (Buy me a coffee)"
+          variant="secondary"
+          icon={<Coffee size={16} color={theme.colors.accent} />}
+          onPress={() => {
+            Linking.openURL('https://buymeacoffee.com/sarveshhase').catch(() => {});
+          }}
+        />
         <PrimaryButton
           label="Reset local data"
           variant="danger"

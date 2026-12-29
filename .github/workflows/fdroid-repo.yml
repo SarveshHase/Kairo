@@ -84,6 +84,7 @@ jobs:
           SourceCode: https://github.com/SarveshHase/Kairo
           IssueTracker: https://github.com/SarveshHase/Kairo/issues
           Changelog: https://github.com/SarveshHase/Kairo/releases
+          Donate: https://buymeacoffee.com/sarveshhase
           AutoName: Kairo
           EOF
 
@@ -261,6 +262,9 @@ jobs:
               </a>
               <a class="btn btn-secondary" href="https://github.com/SarveshHase/Kairo">
                 View Source Code on GitHub
+              </a>
+              <a class="btn btn-secondary" href="https://buymeacoffee.com/sarveshhase">
+                Buy Me a Coffee (Support Kairo)
               </a>
 
               <div class="meta">
