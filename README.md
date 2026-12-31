@@ -6,6 +6,12 @@ Every feature normally locked behind subscriptions — **Strict Mode (no-loophol
 
 ---
 
+## See Kairo in action
+
+[![Watch the 48-second Kairo tour showing feed blocking, the focus timer and sleep schedules](docs/media/kairo-tour.jpg)](docs/media/kairo-tour.mp4?raw=true)
+
+**[▶ Watch the full feature tour](docs/media/kairo-tour.mp4?raw=true)** · 48 seconds · MP4 · 8.1 MB
+
 ## Download & Install (Android)
 
 <p>
